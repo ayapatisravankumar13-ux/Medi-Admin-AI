@@ -260,6 +260,7 @@ export const BillingPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
                 value={form.patientName}
                 onChange={(e) => setForm({ ...form, patientName: e.target.value })}
                 className={inputClass}
@@ -304,6 +305,7 @@ export const BillingPage: React.FC = () => {
             <input
               type="text"
               required
+              minLength={2}
               value={form.serviceDescription}
               onChange={(e) => setForm({ ...form, serviceDescription: e.target.value })}
               className={inputClass}

@@ -1,5 +1,14 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  sendEmailVerification,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { auth, googleProvider, testConnection } from '../firebase/config';
 import {
   ensureUserProfile,
@@ -10,6 +19,7 @@ import {
   listBookedSlots,
   listPatientAppointments,
   getPatientSelfProfile,
+  savePatientSelfProfile,
 } from '../services/dataService';
 import {
   UserProfile,
@@ -74,6 +84,16 @@ interface AppContextValue {
   globalSearch: string;
   setGlobalSearch: (val: string) => void;
   loginWithGoogle: (portal: PortalType) => Promise<void>;
+  loginPatientWithEmail: (email: string, password: string) => Promise<void>;
+  signupPatientWithEmail: (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    phone: string;
+    dateOfBirth: string;
+    insuranceProvider?: string;
+    policyNumber?: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   refreshData: () => Promise<void>;
   refreshPatientData: () => Promise<void>;
@@ -331,10 +351,118 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           'success'
         );
       } catch (error: unknown) {
+        const errCode = (error as { code?: string })?.code || '';
         const msg = error instanceof Error ? error.message : 'Google Sign-In failed.';
-        if (!msg.includes('popup-closed-by-user')) {
+        if (errCode === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
+          return;
+        }
+        if (errCode === 'auth/popup-blocked') {
+          pushToast('Popup was blocked by your browser. Please allow popups for this site and try again.', 'error');
+        } else if (errCode === 'auth/unauthorized-domain') {
+          pushToast('This deployment domain is not yet authorized in Firebase Authentication settings.', 'error');
+        } else if (errCode === 'auth/network-request-failed') {
+          pushToast('Network error during sign-in. Check your connection and try again.', 'error');
+        } else {
           pushToast(msg, 'error');
         }
+      }
+    },
+    [pushToast, setActivePortal]
+  );
+
+  const loginPatientWithEmail = useCallback(
+    async (email: string, password: string): Promise<void> => {
+      setActivePortal('patient');
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        const userProf = await ensureUserProfile(cred.user, 'patient');
+        setProfile(userProf);
+        pushToast('Signed in to Medi Admin AI Patient Portal', 'success');
+      } catch (error: unknown) {
+        const errCode = (error as { code?: string })?.code || '';
+        let friendly = 'Unable to sign in. Please check your email and password.';
+        if (errCode === 'auth/invalid-credential' || errCode === 'auth/wrong-password' || errCode === 'auth/user-not-found') {
+          friendly = 'Invalid email or password. New patient? Use Create an Account instead.';
+        } else if (errCode === 'auth/too-many-requests') {
+          friendly = 'Too many failed attempts. Please wait a moment and try again.';
+        } else if (errCode === 'auth/operation-not-allowed') {
+          friendly = 'Email/Password sign-in is not yet enabled in Firebase Authentication Console.';
+        } else if (errCode === 'auth/network-request-failed') {
+          friendly = 'Network error. Please check your internet connection.';
+        } else if (errCode === 'auth/invalid-email') {
+          friendly = 'Please enter a valid email address.';
+        }
+        pushToast(friendly, 'error');
+        throw new Error(friendly);
+      }
+    },
+    [pushToast, setActivePortal]
+  );
+
+  const signupPatientWithEmail = useCallback(
+    async (input: {
+      fullName: string;
+      email: string;
+      password: string;
+      phone: string;
+      dateOfBirth: string;
+      insuranceProvider?: string;
+      policyNumber?: string;
+    }): Promise<void> => {
+      setActivePortal('patient');
+      try {
+        const cleanName = input.fullName.trim();
+        const cleanEmail = input.email.trim();
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, input.password);
+        await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
+        const userProf = await ensureUserProfile(
+          {
+            uid: cred.user.uid,
+            displayName: cleanName,
+            email: cleanEmail,
+            photoURL: '',
+            emailVerified: cred.user.emailVerified,
+          },
+          'patient'
+        );
+        await savePatientSelfProfile(cred.user.uid, {
+          fullName: cleanName,
+          email: cleanEmail,
+          phone: input.phone.trim(),
+          dateOfBirth: input.dateOfBirth,
+          insuranceProvider: input.insuranceProvider?.trim() || '',
+          policyNumber: input.policyNumber?.trim() || '',
+        });
+        setProfile(userProf);
+        setPatientSelfProfile({
+          id: cred.user.uid,
+          uid: cred.user.uid,
+          fullName: cleanName,
+          email: cleanEmail,
+          phone: input.phone.trim(),
+          dateOfBirth: input.dateOfBirth,
+          insuranceProvider: input.insuranceProvider?.trim() || '',
+          policyNumber: input.policyNumber?.trim() || '',
+          updatedAt: null,
+        });
+        sendEmailVerification(cred.user).catch(() => undefined);
+        pushToast('Patient account created! Check your inbox to verify your email.', 'success');
+      } catch (error: unknown) {
+        const errCode = (error as { code?: string })?.code || '';
+        let friendly = 'Unable to create your patient account right now.';
+        if (errCode === 'auth/email-already-in-use') {
+          friendly = 'An account with this email already exists. Please use Patient Login instead.';
+        } else if (errCode === 'auth/weak-password') {
+          friendly = 'Password must be at least 6 characters long.';
+        } else if (errCode === 'auth/invalid-email') {
+          friendly = 'Please enter a valid email address.';
+        } else if (errCode === 'auth/operation-not-allowed') {
+          friendly = 'Email/Password sign-up is not yet enabled in Firebase Authentication Console.';
+        } else if (errCode === 'auth/network-request-failed') {
+          friendly = 'Network error. Please check your internet connection.';
+        }
+        pushToast(friendly, 'error');
+        throw new Error(friendly);
       }
     },
     [pushToast, setActivePortal]
@@ -439,6 +567,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     globalSearch,
     setGlobalSearch,
     loginWithGoogle,
+    loginPatientWithEmail,
+    signupPatientWithEmail,
     logout,
     refreshData,
     refreshPatientData,

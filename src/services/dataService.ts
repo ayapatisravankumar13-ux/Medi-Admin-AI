@@ -138,11 +138,24 @@ export async function updateWorkspaceSettings(
   updates: Partial<Pick<WorkspaceSettingsRecord, 'apiBaseUrl' | 'aiMode' | 'facilityName' | 'demoSeeded'>>
 ): Promise<void> {
   const path = `workspaceSettings/${uid}`;
+  const ref = doc(db, 'workspaceSettings', uid);
   try {
-    await updateDoc(doc(db, 'workspaceSettings', uid), {
-      ...updates,
-      updatedAt: serverTimestamp(),
-    });
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        ...updates,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ownerId: uid,
+        apiBaseUrl: updates.apiBaseUrl ?? 'http://127.0.0.1:8000',
+        aiMode: updates.aiMode ?? 'gemini_proxy',
+        demoSeeded: updates.demoSeeded ?? false,
+        facilityName: updates.facilityName ?? 'Meridian General Medical Center',
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -529,6 +542,21 @@ export async function createAppointment(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    if (input.status !== 'Cancelled') {
+      try {
+        await setDoc(doc(db, 'bookedSlots', `SLOT_${id}`), {
+          doctorDocId: sanitizeStr(input.doctorDocId, 128),
+          date: sanitizeStr(input.date, 10),
+          time: sanitizeStr(input.time, 5),
+          durationMinutes: Math.max(15, Math.min(240, Math.round(input.durationMinutes || 30))),
+          bookedByUid: uid,
+          appointmentDocId: id,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-fatal slot projection sync
+      }
+    }
     await logActivity(
       uid,
       actorName,
@@ -557,7 +585,8 @@ export async function updateAppointment(
   actionLabel = 'Updated Appointment'
 ): Promise<void> {
   try {
-    await updateDoc(doc(db, 'appointments', docId), {
+    const apptRef = doc(db, 'appointments', docId);
+    await updateDoc(apptRef, {
       ...(updates.date ? { date: sanitizeStr(updates.date, 10) } : {}),
       ...(updates.time ? { time: sanitizeStr(updates.time, 5) } : {}),
       ...(updates.durationMinutes ? { durationMinutes: Math.round(updates.durationMinutes) } : {}),
@@ -568,6 +597,32 @@ export async function updateAppointment(
       ...(updates.specialization ? { specialization: sanitizeStr(updates.specialization, 80) } : {}),
       updatedAt: serverTimestamp(),
     });
+    // Keep bookedSlots synchronized so Patient Portal reflects admin cancellations and reschedules
+    try {
+      const slotRef = doc(db, 'bookedSlots', `SLOT_${docId}`);
+      if (updates.status === 'Cancelled') {
+        await deleteDoc(slotRef);
+      } else if (updates.date || updates.time || updates.durationMinutes || updates.doctorDocId) {
+        const snap = await getDoc(apptRef);
+        if (snap.exists()) {
+          const data = snap.data() as AppointmentRecord;
+          if (data.status !== 'Cancelled') {
+            await deleteDoc(slotRef).catch(() => undefined);
+            await setDoc(slotRef, {
+              doctorDocId: sanitizeStr(data.doctorDocId, 128),
+              date: sanitizeStr(data.date, 10),
+              time: sanitizeStr(data.time, 5),
+              durationMinutes: Math.max(15, Math.min(240, Math.round(data.durationMinutes || 30))),
+              bookedByUid: uid,
+              appointmentDocId: docId,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      }
+    } catch {
+      // Non-fatal slot projection sync
+    }
     await logActivity(uid, actorName, actionLabel, 'Appointment', `Appointment ${docId} updated (${updates.status || updates.date || ''})`, 'Manual', docId);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `appointments/${docId}`);

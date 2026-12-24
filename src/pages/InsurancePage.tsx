@@ -217,6 +217,7 @@ export const InsurancePage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
                 value={form.patientName}
                 onChange={(e) => setForm({ ...form, patientName: e.target.value })}
                 className={inputClass}
@@ -227,6 +228,7 @@ export const InsurancePage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
                 value={form.provider}
                 onChange={(e) => setForm({ ...form, provider: e.target.value })}
                 className={inputClass}
@@ -238,6 +240,7 @@ export const InsurancePage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={3}
                 value={form.policyNumber}
                 onChange={(e) => setForm({ ...form, policyNumber: e.target.value })}
                 className={`${inputClass} font-mono`}

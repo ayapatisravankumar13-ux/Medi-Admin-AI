@@ -284,13 +284,17 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified() && isValidId(userId)
+      allow create: if isSignedIn() && isValidId(userId)
         && request.auth.uid == userId
         && isValidUserProfile(incoming())
         && incoming().uid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (incoming().role in ['staff', 'patient'] || (isBootstrappedAdmin() && incoming().role == 'admin'));
+        && (
+          incoming().role == 'patient' ||
+          (isVerified() && incoming().role == 'staff') ||
+          (isBootstrappedAdmin() && incoming().role == 'admin')
+        );
       allow update: if isVerified() && isValidId(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
@@ -362,24 +366,24 @@ service cloud.firestore {
     match /bookedSlots/{slotId} {
       allow get: if isSignedIn() && isValidId(slotId) && existing().doctorDocId is string;
       allow list: if isSignedIn() && existing().date is string;
-      allow create: if isVerified() && isValidId(slotId)
+      allow create: if isSignedIn() && isValidId(slotId)
         && isValidBookedSlot(incoming())
         && incoming().bookedByUid == request.auth.uid
         && incoming().updatedAt == request.time;
       allow update: if false;
-      allow delete: if isVerified() && isValidId(slotId) && (existing().bookedByUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(slotId) && (existing().bookedByUid == request.auth.uid || isAdmin());
     }
 
     // Patient Self-Service Profiles (Strict Owner/Admin Isolation)
     match /patientProfiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerified() && isValidId(userId)
+      allow create: if isSignedIn() && isValidId(userId)
         && request.auth.uid == userId
         && isValidPatientSelfProfile(incoming())
         && incoming().uid == request.auth.uid
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(userId)
+      allow update: if isSignedIn() && isValidId(userId)
         && request.auth.uid == userId
         && isValidPatientSelfProfile(incoming())
         && incoming().uid == existing().uid
@@ -392,20 +396,23 @@ service cloud.firestore {
     match /appointments/{appointmentDocId} {
       allow get: if isSignedIn() && isValidId(appointmentDocId) && (isOwnerField(existing()) || existing().patientUid == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || existing().patientUid == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(appointmentDocId)
+      allow create: if isSignedIn() && isValidId(appointmentDocId)
         && isValidAppointment(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(appointmentDocId)
+        && incoming().updatedAt == request.time
+        && (isVerified() || (('patientUid' in incoming()) && incoming().patientUid == request.auth.uid && incoming().status == 'Pending'));
+      allow update: if isSignedIn() && isValidId(appointmentDocId)
         && isValidAppointment(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isOwnerField(existing()) || existing().patientUid == request.auth.uid || isAdmin())
         && (
-          (existing().status != 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'durationMinutes', 'reason', 'status', 'doctorDocId', 'doctorName', 'specialization', 'updatedAt'])) ||
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'durationMinutes', 'reason', 'status', 'doctorDocId', 'doctorName', 'specialization', 'updatedAt']))
+          (isVerified() && (isOwnerField(existing()) || existing().patientUid == request.auth.uid || isAdmin()) && (
+            (existing().status != 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'durationMinutes', 'reason', 'status', 'doctorDocId', 'doctorName', 'specialization', 'updatedAt'])) ||
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'durationMinutes', 'reason', 'status', 'doctorDocId', 'doctorName', 'specialization', 'updatedAt']))
+          )) ||
+          (existing().patientUid == request.auth.uid && existing().status != 'Cancelled' && incoming().status == 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
       allow delete: if isVerified() && isValidId(appointmentDocId) && (isOwnerField(existing()) || isAdmin());
     }
@@ -414,11 +421,12 @@ service cloud.firestore {
     match /reminders/{reminderDocId} {
       allow get: if isSignedIn() && isValidId(reminderDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(reminderDocId)
+      allow create: if isSignedIn() && isValidId(reminderDocId)
         && isValidReminder(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isVerified() || incoming().status == 'Pending');
       allow update: if isVerified() && isValidId(reminderDocId)
         && isValidReminder(incoming())
         && incoming().ownerId == existing().ownerId
@@ -509,7 +517,7 @@ service cloud.firestore {
     match /activityLogs/{logDocId} {
       allow get: if isSignedIn() && isValidId(logDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(logDocId)
+      allow create: if isSignedIn() && isValidId(logDocId)
         && isValidActivityLog(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time;

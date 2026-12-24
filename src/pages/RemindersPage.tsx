@@ -224,6 +224,7 @@ export const RemindersPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
                 value={form.patientName}
                 onChange={(e) => setForm({ ...form, patientName: e.target.value })}
                 className={inputClass}
@@ -255,6 +256,7 @@ export const RemindersPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={4}
                 value={form.scheduledFor}
                 onChange={(e) => setForm({ ...form, scheduledFor: e.target.value })}
                 className={`${inputClass} font-mono`}

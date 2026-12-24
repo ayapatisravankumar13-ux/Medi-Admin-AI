@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   CheckCircle2,
@@ -182,6 +182,9 @@ export const AvatarWithFallback: React.FC<{
   sizeClass?: string;
 }> = ({ src, name, sizeClass = 'w-9 h-9 text-xs' }) => {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
   const initials = name
     .replace(/^Dr\.\s+/i, '')
     .split(/\s+/)

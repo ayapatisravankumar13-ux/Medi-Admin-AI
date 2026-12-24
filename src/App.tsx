@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppLayout } from './components/layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
 import { PatientLoginPage } from './pages/PatientLoginPage';
+import { PatientSignupPage } from './pages/PatientSignupPage';
 import { PatientPortalPage } from './pages/PatientPortalPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { PatientsPage } from './pages/PatientsPage';
@@ -38,6 +39,7 @@ const AppGate: React.FC = () => {
       <Routes>
         <Route path="/admin-login" element={<LoginPage />} />
         <Route path="/patient-login" element={<PatientLoginPage />} />
+        <Route path="/patient-signup" element={<PatientSignupPage />} />
         <Route path="/patient/*" element={<Navigate to="/patient-login" replace />} />
         <Route path="*" element={<Navigate to="/admin-login" replace />} />
       </Routes>
@@ -67,26 +69,34 @@ const AppGate: React.FC = () => {
   }
 
   return (
-    <AppLayout>
-      <Routes>
-        <Route path="/" element={<DashboardPage />} />
-        <Route path="/patients" element={<PatientsPage />} />
-        <Route path="/doctors" element={<DoctorsPage />} />
-        <Route path="/appointments" element={<AppointmentsPage />} />
-        <Route path="/assistant" element={<AssistantPage />} />
-        <Route path="/reminders" element={<RemindersPage />} />
-        <Route path="/insurance" element={<InsurancePage />} />
-        <Route path="/billing" element={<BillingPage />} />
-        <Route path="/documents" element={<DocumentsPage />} />
-        <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/patient" element={<PatientPortalPage />} />
-        <Route path="/patient/*" element={<PatientPortalPage />} />
-        <Route path="/admin-login" element={<Navigate to="/" replace />} />
-        <Route path="/patient-login" element={<Navigate to="/patient" replace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AppLayout>
+    <Routes>
+      <Route path="/patient" element={<PatientPortalPage />} />
+      <Route path="/patient/*" element={<PatientPortalPage />} />
+      <Route path="/patient-login" element={<Navigate to="/patient" replace />} />
+      <Route path="/patient-signup" element={<Navigate to="/patient" replace />} />
+      <Route
+        path="*"
+        element={
+          <AppLayout>
+            <Routes>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/patients" element={<PatientsPage />} />
+              <Route path="/doctors" element={<DoctorsPage />} />
+              <Route path="/appointments" element={<AppointmentsPage />} />
+              <Route path="/assistant" element={<AssistantPage />} />
+              <Route path="/reminders" element={<RemindersPage />} />
+              <Route path="/insurance" element={<InsurancePage />} />
+              <Route path="/billing" element={<BillingPage />} />
+              <Route path="/documents" element={<DocumentsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/admin-login" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AppLayout>
+        }
+      />
+    </Routes>
   );
 };
 

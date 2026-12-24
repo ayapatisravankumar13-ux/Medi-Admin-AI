@@ -291,6 +291,7 @@ export const DocumentsPage: React.FC = () => {
               <input
                 type="text"
                 required
+                minLength={2}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 className={inputClass}

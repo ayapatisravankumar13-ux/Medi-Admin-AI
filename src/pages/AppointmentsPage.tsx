@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Plus,
   Calendar as CalendarIcon,
@@ -474,7 +475,7 @@ export const AppointmentsPage: React.FC = () => {
             ) : (
               <div className="space-y-3">
                 {selectedDayAppts.map((a) => (
-                  <div key={a.id} className="p-3 border border-slate-200 rounded-lg text-xs space-y-1.5">
+                  <div key={a.id} className="p-3 border border-slate-200 rounded-lg text-xs space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-mono tabular-nums font-semibold text-slate-900 inline-flex items-center gap-1">
                         <Clock className="w-3 h-3 text-slate-400" />
@@ -482,8 +483,37 @@ export const AppointmentsPage: React.FC = () => {
                       </span>
                       <StatusLabel status={a.status} />
                     </div>
-                    <p className="font-medium text-slate-900">{a.patientName}</p>
-                    <p className="text-slate-500">{a.doctorName} · {a.specialization}</p>
+                    <div>
+                      <p className="font-medium text-slate-900">{a.patientName}</p>
+                      <p className="text-slate-500">{a.doctorName} · {a.specialization}</p>
+                    </div>
+                    {a.status !== 'Cancelled' && (
+                      <div className="pt-1.5 border-t border-slate-100 flex items-center gap-1.5">
+                        {a.status !== 'Completed' && (
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(a, 'Completed')}
+                            className="px-2 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded"
+                          >
+                            Complete
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openReschedule(a)}
+                          className="px-2 py-1 text-[11px] font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded"
+                        >
+                          Reschedule
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCancelTarget(a)}
+                          className="px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 rounded ml-auto"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -516,6 +546,15 @@ export const AppointmentsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              {patients.length === 0 && (
+                <p className="text-[11px] text-amber-700 mt-1">
+                  No patients registered yet.{' '}
+                  <Link to="/patients" onClick={() => setBookOpen(false)} className="underline font-medium">
+                    Register a patient
+                  </Link>{' '}
+                  first.
+                </p>
+              )}
             </div>
           )}
 
@@ -534,6 +573,15 @@ export const AppointmentsPage: React.FC = () => {
                 </option>
               ))}
             </select>
+            {doctors.length === 0 && (
+              <p className="text-[11px] text-amber-700 mt-1">
+                No doctors added yet.{' '}
+                <Link to="/doctors" onClick={() => setBookOpen(false)} className="underline font-medium">
+                  Add a doctor
+                </Link>{' '}
+                first.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -38,6 +38,17 @@ interface LocalProposalPayload {
   [key: string]: string | undefined;
 }
 
+const PAYLOADS_STORAGE_KEY = 'medi_admin_ai_pending_payloads';
+
+function readStoredPayloads(): Record<string, LocalProposalPayload> {
+  try {
+    const raw = localStorage.getItem(PAYLOADS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, LocalProposalPayload>) : {};
+  } catch {
+    return {};
+  }
+}
+
 export const AssistantPage: React.FC = () => {
   const {
     patients,
@@ -56,9 +67,18 @@ export const AssistantPage: React.FC = () => {
 
   const [prompt, setPrompt] = useState('');
   const [sending, setSending] = useState(false);
-  const [pendingPayloads, setPendingPayloads] = useState<Record<string, LocalProposalPayload>>({});
+  const [pendingPayloads, setPendingPayloads] =
+    useState<Record<string, LocalProposalPayload>>(readStoredPayloads);
   const [executingId, setExecutingId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PAYLOADS_STORAGE_KEY, JSON.stringify(pendingPayloads));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [pendingPayloads]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -136,11 +156,20 @@ export const AssistantPage: React.FC = () => {
             history: historyPayload,
           }),
         });
-        const json = await res.json();
-        if (!res.ok) {
-          throw new Error(json?.error || 'AI service returned an error.');
+        const rawText = await res.text();
+        let json: { reply?: string; proposedAction?: LocalProposalPayload; error?: string } = {};
+        try {
+          json = JSON.parse(rawText);
+        } catch {
+          throw new Error(`AI proxy returned an unexpected response (${res.status}).`);
         }
-        responseData = json;
+        if (!res.ok) {
+          throw new Error(json?.error || `AI service returned an error (${res.status}).`);
+        }
+        responseData = {
+          reply: json.reply || 'Administrative response prepared.',
+          proposedAction: json.proposedAction,
+        };
       }
 
       const proposal = responseData.proposedAction;
@@ -165,12 +194,16 @@ export const AssistantPage: React.FC = () => {
           ? err.message
           : (err as { message?: string })?.message || 'Unable to reach AI assistant.';
       pushToast(msg, 'error');
-      await saveAiMessage(firebaseUser.uid, {
-        role: 'assistant',
-        content: `Unable to complete that request right now: ${msg}`,
-        actionStatus: 'none',
-      });
-      await refreshData();
+      try {
+        await saveAiMessage(firebaseUser.uid, {
+          role: 'assistant',
+          content: `Unable to complete that request right now: ${msg}`,
+          actionStatus: 'none',
+        });
+        await refreshData();
+      } catch {
+        // Avoid unhandled promise rejections if Firestore write also fails
+      }
     } finally {
       setSending(false);
     }
@@ -281,6 +314,11 @@ export const AssistantPage: React.FC = () => {
       }
 
       await updateAiMessageActionStatus(msgId, 'approved');
+      setPendingPayloads((prev) => {
+        const next = { ...prev };
+        delete next[msgId];
+        return next;
+      });
       await refreshData();
     } catch (err: unknown) {
       pushToast(err instanceof Error ? err.message : 'Unable to execute action.', 'error');
@@ -292,6 +330,11 @@ export const AssistantPage: React.FC = () => {
   const handleDeclineAction = async (msgId: string) => {
     try {
       await updateAiMessageActionStatus(msgId, 'declined');
+      setPendingPayloads((prev) => {
+        const next = { ...prev };
+        delete next[msgId];
+        return next;
+      });
       pushToast('Proposed action declined', 'info');
       await refreshData();
     } catch {

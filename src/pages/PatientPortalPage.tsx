@@ -10,7 +10,9 @@ import {
   CheckCircle2,
   XCircle,
   ArrowLeft,
+  Mail,
 } from 'lucide-react';
+import { sendEmailVerification } from 'firebase/auth';
 import { useApp } from '../context/AppContext';
 import {
   AvatarWithFallback,
@@ -54,11 +56,12 @@ export const PatientPortalPage: React.FC = () => {
   const {
     firebaseUser,
     profile,
-    isAdmin,
+    isPatient,
     publicDoctors,
     bookedSlots,
     patientAppointments,
     patientSelfProfile,
+    refreshData,
     refreshPatientData,
     setActivePortal,
     logout,
@@ -91,6 +94,20 @@ export const PatientPortalPage: React.FC = () => {
     policyNumber: patientSelfProfile?.policyNumber || '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
+  const [sendingVerify, setSendingVerify] = useState(false);
+
+  const handleResendVerification = async () => {
+    if (!firebaseUser) return;
+    setSendingVerify(true);
+    try {
+      await sendEmailVerification(firebaseUser);
+      pushToast('Verification email sent. Please check your inbox.');
+    } catch {
+      pushToast('Unable to send verification email right now. Please try again later.', 'error');
+    } finally {
+      setSendingVerify(false);
+    }
+  };
 
   useEffect(() => {
     setProfForm({
@@ -143,8 +160,10 @@ export const PatientPortalPage: React.FC = () => {
     }
     setBooking(true);
     try {
-      const displayName =
-        patientSelfProfile?.fullName || profile?.displayName || firebaseUser.displayName || 'Patient';
+      const rawName = (
+        patientSelfProfile?.fullName || profile?.displayName || firebaseUser.displayName || 'Patient'
+      ).trim();
+      const displayName = rawName.length >= 2 ? rawName : 'Patient';
       await bookPatientAppointment(
         firebaseUser.uid,
         displayName,
@@ -246,11 +265,12 @@ export const PatientPortalPage: React.FC = () => {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
-          {(isAdmin || profile?.role === 'staff') && (
+          {profile && !isPatient && (
             <button
               type="button"
               onClick={() => {
                 setActivePortal('admin');
+                refreshData();
                 navigate('/');
               }}
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0B1F3A] bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap"
@@ -305,6 +325,27 @@ export const PatientPortalPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Non-blocking email verification reminder for email/password sign-ups */}
+        {firebaseUser && !firebaseUser.emailVerified && (
+          <div className="bg-white border border-sky-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-700">
+            <div className="flex items-center gap-2.5">
+              <Mail className="w-4 h-4 text-[#0284C7] shrink-0" />
+              <span>
+                Please verify your email address (<strong>{firebaseUser.email}</strong>) when you
+                have a moment. You can still book appointments right away.
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={sendingVerify}
+              onClick={handleResendVerification}
+              className="px-3 py-1.5 text-xs font-medium text-[#0284C7] bg-sky-50 hover:bg-sky-100 rounded-lg whitespace-nowrap w-fit disabled:opacity-60"
+            >
+              {sendingVerify ? 'Sending...' : 'Resend Verification'}
+            </button>
+          </div>
+        )}
+
         {/* BOOK APPOINTMENT TAB */}
         {tab === 'book' && (
           <form onSubmit={handleBook} className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -329,43 +370,55 @@ export const PatientPortalPage: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {filteredDoctors.map((docItem) => {
-                  const selected = activeDoctor?.id === docItem.id;
-                  return (
-                    <button
-                      key={docItem.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedDoctor(docItem);
-                        setSelectedTime('');
-                      }}
-                      className={`p-3.5 rounded-xl border text-left transition-colors flex items-start gap-3 ${
-                        selected
-                          ? 'border-[#0284C7] bg-sky-50/70'
-                          : 'border-slate-200 hover:border-sky-300 bg-white'
-                      }`}
-                    >
-                      <AvatarWithFallback
-                        src={docItem.avatarUrl}
-                        name={docItem.fullName}
-                        sizeClass="w-11 h-11 text-xs"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-900 truncate">
-                          {docItem.fullName}
-                        </p>
-                        <p className="text-[11px] text-[#0284C7] font-medium">
-                          {docItem.specialization}
-                        </p>
-                        <p className="text-[11px] text-slate-500 mt-1 truncate">
-                          {docItem.workingHours || 'Mon–Fri, 08:30–17:00'}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              {filteredDoctors.length === 0 ? (
+                <EmptyState
+                  title="No doctors available in this specialty"
+                  description="Choose another specialty or view All Specialties to see open physicians."
+                  actionLabel="Show All Specialties"
+                  onAction={() => {
+                    setSpecFilter('All');
+                    setSelectedDoctor(null);
+                  }}
+                />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {filteredDoctors.map((docItem) => {
+                    const selected = activeDoctor?.id === docItem.id;
+                    return (
+                      <button
+                        key={docItem.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDoctor(docItem);
+                          setSelectedTime('');
+                        }}
+                        className={`p-3.5 rounded-xl border text-left transition-colors flex items-start gap-3 ${
+                          selected
+                            ? 'border-[#0284C7] bg-sky-50/70'
+                            : 'border-slate-200 hover:border-sky-300 bg-white'
+                        }`}
+                      >
+                        <AvatarWithFallback
+                          src={docItem.avatarUrl}
+                          name={docItem.fullName}
+                          sizeClass="w-11 h-11 text-xs"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 truncate">
+                            {docItem.fullName}
+                          </p>
+                          <p className="text-[11px] text-[#0284C7] font-medium">
+                            {docItem.specialization}
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-1 truncate">
+                            {docItem.workingHours || 'Mon–Fri, 08:30–17:00'}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Step 2: Date, Time Slot & Confirm */}

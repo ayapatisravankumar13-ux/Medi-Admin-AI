@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { Activity, ShieldCheck, CalendarCheck2, FileCheck2, ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DOCTOR_AVATARS } from '../services/dataService';
+import { ToastContainer } from '../components/ui/Primitives';
 
 export const LoginPage: React.FC = () => {
-  const { loginWithGoogle } = useApp();
+  const { loginWithGoogle, toasts, dismissToast } = useApp();
   const [signingIn, setSigningIn] = useState(false);
 
   const handleLogin = async () => {
@@ -115,21 +116,29 @@ export const LoginPage: React.FC = () => {
             <span>{signingIn ? 'Signing in...' : 'Continue as Admin / Staff'}</span>
           </button>
 
-          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col gap-3">
+          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col gap-2.5">
             <Link
               to="/patient-login"
               className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#EFF6FF] hover:bg-blue-100/70 text-[#1E3A8A] text-xs font-medium transition-colors"
             >
-              <span>Booking as a patient? Patient Login</span>
+              <span>Existing patient? Patient Login</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </Link>
-            <p className="text-[11px] text-slate-500 leading-relaxed">
+            <Link
+              to="/patient-signup"
+              className="w-full inline-flex items-center justify-between px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors"
+            >
+              <span>New patient? Create an account</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+            </Link>
+            <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
               All administrative actions and AI approvals are recorded in the activity audit log.
               Patient accounts cannot access this staff console.
             </p>
           </div>
         </div>
       </div>
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 };

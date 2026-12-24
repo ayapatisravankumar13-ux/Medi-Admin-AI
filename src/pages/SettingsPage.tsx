@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Server, Database, CheckCircle2, XCircle, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -46,13 +46,41 @@ export const SettingsPage: React.FC = () => {
   const [pingResult, setPingResult] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (profile) {
+      setDisplayName(profile.displayName || '');
+      setDepartment(profile.department || '');
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    if (settings) {
+      setFacilityName(settings.facilityName || 'Meridian General Medical Center');
+      setAiMode(settings.aiMode || 'gemini_proxy');
+    }
+  }, [settings]);
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
+    if (!displayName.trim()) {
+      pushToast('Display name cannot be empty.', 'error');
+      return;
+    }
+    if (!facilityName.trim()) {
+      pushToast('Facility name cannot be empty.', 'error');
+      return;
+    }
     setSaving(true);
     try {
-      await updateUserProfileDetails(firebaseUser.uid, { displayName, department });
-      await updateWorkspaceSettings(firebaseUser.uid, { facilityName, aiMode });
+      await updateUserProfileDetails(firebaseUser.uid, {
+        displayName: displayName.trim(),
+        department: department.trim(),
+      });
+      await updateWorkspaceSettings(firebaseUser.uid, {
+        facilityName: facilityName.trim(),
+        aiMode,
+      });
       await refreshData();
       pushToast('Profile and workspace settings saved');
     } catch {
@@ -69,7 +97,9 @@ export const SettingsPage: React.FC = () => {
       setPingResult(`Connected to FastAPI backend at ${FASTAPI_BASE_URL}`);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'Backend unreachable';
-      setPingResult(`Offline (${FASTAPI_BASE_URL}): ${msg}`);
+      setPingResult(
+        `Offline (${FASTAPI_BASE_URL}): ${msg}. This is expected unless your local FastAPI server is running.`
+      );
     }
   };
 
