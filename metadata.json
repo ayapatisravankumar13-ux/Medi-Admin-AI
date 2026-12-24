@@ -1,0 +1,6 @@
+{
+  "name": "Medi Admin AI",
+  "description": "Intelligent healthcare administrative automation dashboard for patient registration, scheduling, reminders, insurance documentation, billing inquiries, analytics, and human-supervised AI assistance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
