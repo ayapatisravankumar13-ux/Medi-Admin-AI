@@ -30,6 +30,9 @@ import {
   InsuranceRecord,
   InvoiceRecord,
   DocumentRecord,
+  MedicalHistoryRecord,
+  MedicalReportRecord,
+  PrescriptionRecord,
   AiMessageRecord,
   ActivityLogRecord,
   WorkspaceSettingsRecord,
@@ -70,6 +73,9 @@ interface AppContextValue {
   insuranceRecords: InsuranceRecord[];
   invoices: InvoiceRecord[];
   documents: DocumentRecord[];
+  medicalHistories: MedicalHistoryRecord[];
+  medicalReports: MedicalReportRecord[];
+  prescriptions: PrescriptionRecord[];
   aiMessages: AiMessageRecord[];
   activityLogs: ActivityLogRecord[];
   settings: WorkspaceSettingsRecord | null;
@@ -84,6 +90,13 @@ interface AppContextValue {
   globalSearch: string;
   setGlobalSearch: (val: string) => void;
   loginWithGoogle: (portal: PortalType) => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<void>;
+  signupWithEmail: (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    department?: string;
+  }) => Promise<void>;
   loginPatientWithEmail: (email: string, password: string) => Promise<void>;
   signupPatientWithEmail: (input: {
     fullName: string;
@@ -130,6 +143,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [insuranceRecords, setInsuranceRecords] = useState<InsuranceRecord[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
+  const [medicalHistories, setMedicalHistories] = useState<MedicalHistoryRecord[]>([]);
+  const [medicalReports, setMedicalReports] = useState<MedicalReportRecord[]>([]);
+  const [prescriptions, setPrescriptions] = useState<PrescriptionRecord[]>([]);
   const [aiMessages, setAiMessages] = useState<AiMessageRecord[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLogRecord[]>([]);
   const [settings, setSettings] = useState<WorkspaceSettingsRecord | null>(null);
@@ -228,6 +244,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setInsuranceRecords(data.insuranceRecords);
         setInvoices(data.invoices);
         setDocuments(data.documents);
+        setMedicalHistories(data.medicalHistories);
+        setMedicalReports(data.medicalReports);
+        setPrescriptions(data.prescriptions);
         setAiMessages(data.aiMessages);
         setActivityLogs(data.activityLogs);
         setSettings(data.settings);
@@ -288,6 +307,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             setInsuranceRecords(data.insuranceRecords);
             setInvoices(data.invoices);
             setDocuments(data.documents);
+            setMedicalHistories(data.medicalHistories);
+            setMedicalReports(data.medicalReports);
+            setPrescriptions(data.prescriptions);
             setAiMessages(data.aiMessages);
             setActivityLogs(data.activityLogs);
             setSettings(data.settings);
@@ -316,6 +338,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setInsuranceRecords([]);
         setInvoices([]);
         setDocuments([]);
+        setMedicalHistories([]);
+        setMedicalReports([]);
+        setPrescriptions([]);
         setAiMessages([]);
         setActivityLogs([]);
         setSettings(null);
@@ -365,6 +390,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else {
           pushToast(msg, 'error');
         }
+      }
+    },
+    [pushToast, setActivePortal]
+  );
+
+  const loginWithEmail = useCallback(
+    async (email: string, password: string): Promise<void> => {
+      setActivePortal('admin');
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        const userProf = await ensureUserProfile(cred.user, 'admin');
+        setProfile(userProf);
+        if (userProf.role === 'patient') {
+          setActivePortal('patient');
+          pushToast('Signed in to Patient Portal.', 'info');
+        } else {
+          pushToast('Signed in to Medi Admin AI Workspace', 'success');
+        }
+      } catch (error: unknown) {
+        const errCode = (error as { code?: string })?.code || '';
+        let friendly = 'Unable to sign in. Please check your email and password.';
+        if (errCode === 'auth/invalid-credential' || errCode === 'auth/wrong-password' || errCode === 'auth/user-not-found') {
+          friendly = 'Invalid email or password. Need an account? Register below.';
+        } else if (errCode === 'auth/too-many-requests') {
+          friendly = 'Too many failed sign-in attempts. Please wait a moment and try again.';
+        } else if (errCode === 'auth/operation-not-allowed') {
+          friendly = 'Email/Password sign-in is not yet enabled in Firebase Authentication Console.';
+        } else if (errCode === 'auth/network-request-failed') {
+          friendly = 'Network error. Please check your internet connection.';
+        } else if (errCode === 'auth/invalid-email') {
+          friendly = 'Please enter a valid email address.';
+        }
+        pushToast(friendly, 'error');
+        throw new Error(friendly);
+      }
+    },
+    [pushToast, setActivePortal]
+  );
+
+  const signupWithEmail = useCallback(
+    async (input: {
+      fullName: string;
+      email: string;
+      password: string;
+      department?: string;
+    }): Promise<void> => {
+      setActivePortal('admin');
+      try {
+        const cleanName = input.fullName.trim();
+        const cleanEmail = input.email.trim();
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, input.password);
+        await updateProfile(cred.user, { displayName: cleanName }).catch(() => undefined);
+        const userProf = await ensureUserProfile(
+          {
+            uid: cred.user.uid,
+            displayName: cleanName,
+            email: cleanEmail,
+            photoURL: '',
+            emailVerified: cred.user.emailVerified,
+          },
+          'admin',
+          input.department
+        );
+        setProfile(userProf);
+        sendEmailVerification(cred.user).catch(() => undefined);
+        pushToast('Account created! Welcome to Medi Admin AI.', 'success');
+      } catch (error: unknown) {
+        const errCode = (error as { code?: string })?.code || '';
+        let friendly = 'Unable to create account right now.';
+        if (errCode === 'auth/email-already-in-use') {
+          friendly = 'An account with this email already exists. Please sign in instead.';
+        } else if (errCode === 'auth/weak-password') {
+          friendly = 'Password must be at least 6 characters long.';
+        } else if (errCode === 'auth/invalid-email') {
+          friendly = 'Please enter a valid email address.';
+        } else if (errCode === 'auth/operation-not-allowed') {
+          friendly = 'Email/Password registration is not yet enabled in Firebase Authentication Console.';
+        } else if (errCode === 'auth/network-request-failed') {
+          friendly = 'Network error. Please check your internet connection.';
+        }
+        pushToast(friendly, 'error');
+        throw new Error(friendly);
       }
     },
     [pushToast, setActivePortal]
@@ -469,10 +576,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const logout = useCallback(async () => {
+    setActivePortal('admin');
     await signOut(auth);
     setGlobalSearch('');
-    pushToast('Signed out safely', 'info');
-  }, [pushToast]);
+    pushToast('Signed out safely. Viewing public demo dashboard.', 'info');
+  }, [pushToast, setActivePortal]);
 
   const loadDemoData = useCallback(async () => {
     if (!firebaseUser || !profile) return;
@@ -554,6 +662,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     insuranceRecords,
     invoices,
     documents,
+    medicalHistories,
+    medicalReports,
+    prescriptions,
     aiMessages,
     activityLogs,
     settings,
@@ -567,6 +678,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     globalSearch,
     setGlobalSearch,
     loginWithGoogle,
+    loginWithEmail,
+    signupWithEmail,
     loginPatientWithEmail,
     signupPatientWithEmail,
     logout,

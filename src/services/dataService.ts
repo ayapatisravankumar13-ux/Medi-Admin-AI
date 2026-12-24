@@ -28,6 +28,9 @@ import {
   InsuranceRecord,
   InvoiceRecord,
   DocumentRecord,
+  MedicalHistoryRecord,
+  MedicalReportRecord,
+  PrescriptionRecord,
   AiMessageRecord,
   ActivityLogRecord,
   WorkspaceSettingsRecord,
@@ -62,7 +65,8 @@ export async function ensureUserProfile(
     photoURL: string | null;
     emailVerified: boolean;
   },
-  preferredPortal: PortalType = 'admin'
+  preferredPortal: PortalType = 'admin',
+  customDepartment?: string
 ): Promise<UserProfile> {
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
@@ -91,9 +95,10 @@ export async function ensureUserProfile(
       department:
         role === 'patient'
           ? 'Patient Portal'
-          : isAdminEmail
-          ? 'Executive Operations'
-          : 'Patient Administration',
+          : sanitizeStr(
+              customDepartment || (isAdminEmail ? 'Executive Operations' : 'Patient Administration'),
+              80
+            ),
       active: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -244,6 +249,9 @@ export async function loadAllWorkspaceData(uid: string, isAdmin: boolean) {
     insuranceRecords,
     invoices,
     documents,
+    medicalHistories,
+    medicalReports,
+    prescriptions,
     aiMessages,
     activityLogs,
     settings,
@@ -256,6 +264,9 @@ export async function loadAllWorkspaceData(uid: string, isAdmin: boolean) {
     listOwned<InsuranceRecord>('insuranceRecords', uid, 100),
     listOwned<InvoiceRecord>('invoices', uid, 120),
     listOwned<DocumentRecord>('documents', uid, 100),
+    listOwned<MedicalHistoryRecord>('medicalHistories', uid, 120),
+    listOwned<MedicalReportRecord>('medicalReports', uid, 120),
+    listOwned<PrescriptionRecord>('prescriptions', uid, 120),
     listOwned<AiMessageRecord>('aiMessages', uid, 80),
     listOwned<ActivityLogRecord>('activityLogs', uid, 120),
     getWorkspaceSettings(uid),
@@ -273,6 +284,9 @@ export async function loadAllWorkspaceData(uid: string, isAdmin: boolean) {
     insuranceRecords: sortByCreated(insuranceRecords),
     invoices: sortByCreated(invoices),
     documents: sortByCreated(documents),
+    medicalHistories: sortByCreated(medicalHistories),
+    medicalReports: sortByCreated(medicalReports),
+    prescriptions: sortByCreated(prescriptions),
     aiMessages: [...aiMessages].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0)),
     activityLogs: sortByCreated(activityLogs),
     settings,
@@ -857,6 +871,208 @@ export async function deleteDocumentRecord(uid: string, actorName: string, docId
   }
 }
 
+// Medical Histories
+export async function createMedicalHistory(
+  uid: string,
+  actorName: string,
+  input: Omit<MedicalHistoryRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<string> {
+  const id = generateSafeDocId('HIS');
+  try {
+    await setDoc(doc(db, 'medicalHistories', id), {
+      ownerId: uid,
+      historyId: sanitizeStr(input.historyId, 40).toUpperCase(),
+      ...(input.patientDocId ? { patientDocId: sanitizeStr(input.patientDocId, 128) } : {}),
+      patientName: sanitizeStr(input.patientName, 120),
+      bloodGroup: sanitizeStr(input.bloodGroup || '', 12),
+      allergies: sanitizeStr(input.allergies || 'None reported', 300),
+      chronicConditions: sanitizeStr(input.chronicConditions || 'None reported', 400),
+      pastSurgeries: sanitizeStr(input.pastSurgeries || '', 400),
+      familyHistory: sanitizeStr(input.familyHistory || '', 400),
+      clinicalNotes: sanitizeStr(input.clinicalNotes || '', 600),
+      recordedDate: sanitizeStr(input.recordedDate, 10),
+      recordedBy: sanitizeStr(input.recordedBy || actorName, 120),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity(uid, actorName, 'Recorded Medical History', 'MedicalHistory', `Added medical history for ${input.patientName}`, 'Manual', input.historyId);
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `medicalHistories/${id}`);
+  }
+}
+
+export async function updateMedicalHistory(
+  uid: string,
+  actorName: string,
+  docId: string,
+  updates: Partial<
+    Pick<
+      MedicalHistoryRecord,
+      'bloodGroup' | 'allergies' | 'chronicConditions' | 'pastSurgeries' | 'familyHistory' | 'clinicalNotes' | 'recordedDate' | 'recordedBy'
+    >
+  >
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'medicalHistories', docId), {
+      ...(updates.bloodGroup !== undefined ? { bloodGroup: sanitizeStr(updates.bloodGroup, 12) } : {}),
+      ...(updates.allergies !== undefined ? { allergies: sanitizeStr(updates.allergies, 300) } : {}),
+      ...(updates.chronicConditions !== undefined ? { chronicConditions: sanitizeStr(updates.chronicConditions, 400) } : {}),
+      ...(updates.pastSurgeries !== undefined ? { pastSurgeries: sanitizeStr(updates.pastSurgeries, 400) } : {}),
+      ...(updates.familyHistory !== undefined ? { familyHistory: sanitizeStr(updates.familyHistory, 400) } : {}),
+      ...(updates.clinicalNotes !== undefined ? { clinicalNotes: sanitizeStr(updates.clinicalNotes, 600) } : {}),
+      ...(updates.recordedDate ? { recordedDate: sanitizeStr(updates.recordedDate, 10) } : {}),
+      ...(updates.recordedBy ? { recordedBy: sanitizeStr(updates.recordedBy, 120) } : {}),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity(uid, actorName, 'Updated Medical History', 'MedicalHistory', `Updated medical history ${docId}`, 'Manual', docId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `medicalHistories/${docId}`);
+  }
+}
+
+export async function deleteMedicalHistory(uid: string, actorName: string, docId: string, patientName: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'medicalHistories', docId));
+    await logActivity(uid, actorName, 'Deleted Medical History', 'MedicalHistory', `Removed medical history entry for ${patientName}`, 'Manual', docId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `medicalHistories/${docId}`);
+  }
+}
+
+// Medical Reports
+export async function createMedicalReport(
+  uid: string,
+  actorName: string,
+  input: Omit<MedicalReportRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<string> {
+  const id = generateSafeDocId('REP');
+  try {
+    await setDoc(doc(db, 'medicalReports', id), {
+      ownerId: uid,
+      reportId: sanitizeStr(input.reportId, 40).toUpperCase(),
+      ...(input.patientDocId ? { patientDocId: sanitizeStr(input.patientDocId, 128) } : {}),
+      patientName: sanitizeStr(input.patientName, 120),
+      doctorName: sanitizeStr(input.doctorName, 120),
+      reportType: input.reportType,
+      title: sanitizeStr(input.title, 160),
+      reportDate: sanitizeStr(input.reportDate, 10),
+      summary: sanitizeStr(input.summary, 600),
+      fileName: sanitizeStr(input.fileName || '', 180),
+      status: input.status,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity(uid, actorName, 'Added Medical Report', 'MedicalReport', `${input.title} for ${input.patientName}`, 'Manual', input.reportId);
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `medicalReports/${id}`);
+  }
+}
+
+export async function updateMedicalReport(
+  uid: string,
+  actorName: string,
+  docId: string,
+  updates: Partial<
+    Pick<MedicalReportRecord, 'doctorName' | 'reportType' | 'title' | 'reportDate' | 'summary' | 'fileName' | 'status'>
+  >
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'medicalReports', docId), {
+      ...(updates.doctorName ? { doctorName: sanitizeStr(updates.doctorName, 120) } : {}),
+      ...(updates.reportType ? { reportType: updates.reportType } : {}),
+      ...(updates.title ? { title: sanitizeStr(updates.title, 160) } : {}),
+      ...(updates.reportDate ? { reportDate: sanitizeStr(updates.reportDate, 10) } : {}),
+      ...(updates.summary ? { summary: sanitizeStr(updates.summary, 600) } : {}),
+      ...(updates.fileName !== undefined ? { fileName: sanitizeStr(updates.fileName, 180) } : {}),
+      ...(updates.status ? { status: updates.status } : {}),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity(uid, actorName, 'Updated Medical Report', 'MedicalReport', `Updated report ${docId} (${updates.status || 'details'})`, 'Manual', docId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `medicalReports/${docId}`);
+  }
+}
+
+export async function deleteMedicalReport(uid: string, actorName: string, docId: string, title: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'medicalReports', docId));
+    await logActivity(uid, actorName, 'Deleted Medical Report', 'MedicalReport', `Removed medical report ${title}`, 'Manual', docId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `medicalReports/${docId}`);
+  }
+}
+
+// Prescriptions
+export async function createPrescription(
+  uid: string,
+  actorName: string,
+  input: Omit<PrescriptionRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>
+): Promise<string> {
+  const id = generateSafeDocId('RX');
+  const refills = Math.max(0, Math.min(12, Math.round(Number(input.refillsRemaining) || 0)));
+  try {
+    await setDoc(doc(db, 'prescriptions', id), {
+      ownerId: uid,
+      prescriptionId: sanitizeStr(input.prescriptionId, 40).toUpperCase(),
+      ...(input.patientDocId ? { patientDocId: sanitizeStr(input.patientDocId, 128) } : {}),
+      patientName: sanitizeStr(input.patientName, 120),
+      doctorName: sanitizeStr(input.doctorName, 120),
+      medicationName: sanitizeStr(input.medicationName, 140),
+      dosage: sanitizeStr(input.dosage, 80),
+      frequency: sanitizeStr(input.frequency, 120),
+      prescribedDate: sanitizeStr(input.prescribedDate, 10),
+      refillsRemaining: refills,
+      status: input.status,
+      instructions: sanitizeStr(input.instructions || '', 400),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity(uid, actorName, 'Issued Prescription', 'Prescription', `${input.medicationName} (${input.dosage}) for ${input.patientName}`, 'Manual', input.prescriptionId);
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `prescriptions/${id}`);
+  }
+}
+
+export async function updatePrescription(
+  uid: string,
+  actorName: string,
+  docId: string,
+  updates: Partial<
+    Pick<PrescriptionRecord, 'doctorName' | 'medicationName' | 'dosage' | 'frequency' | 'prescribedDate' | 'refillsRemaining' | 'status' | 'instructions'>
+  >
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'prescriptions', docId), {
+      ...(updates.doctorName ? { doctorName: sanitizeStr(updates.doctorName, 120) } : {}),
+      ...(updates.medicationName ? { medicationName: sanitizeStr(updates.medicationName, 140) } : {}),
+      ...(updates.dosage ? { dosage: sanitizeStr(updates.dosage, 80) } : {}),
+      ...(updates.frequency ? { frequency: sanitizeStr(updates.frequency, 120) } : {}),
+      ...(updates.prescribedDate ? { prescribedDate: sanitizeStr(updates.prescribedDate, 10) } : {}),
+      ...(updates.refillsRemaining !== undefined
+        ? { refillsRemaining: Math.max(0, Math.min(12, Math.round(Number(updates.refillsRemaining) || 0))) }
+        : {}),
+      ...(updates.status ? { status: updates.status } : {}),
+      ...(updates.instructions !== undefined ? { instructions: sanitizeStr(updates.instructions, 400) } : {}),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity(uid, actorName, 'Updated Prescription', 'Prescription', `Updated prescription ${docId} (${updates.status || 'details'})`, 'Manual', docId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `prescriptions/${docId}`);
+  }
+}
+
+export async function deletePrescription(uid: string, actorName: string, docId: string, medicationName: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'prescriptions', docId));
+    await logActivity(uid, actorName, 'Deleted Prescription', 'Prescription', `Removed prescription ${medicationName}`, 'Manual', docId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `prescriptions/${docId}`);
+  }
+}
+
 // AI Messages
 export async function saveAiMessage(
   uid: string,
@@ -1056,9 +1272,39 @@ export async function seedDemoHospitalData(uid: string, actorName: string): Prom
     const { id, ...rest } = inv;
     batch.set(doc(db, 'invoices', id), { ...rest, ownerId: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   }
+  const medicalHistoriesData = [
+    { id: 'HIS_SEED_801', historyId: 'HIS-801', patientDocId: 'PAT_SEED_1001', patientName: 'Olivia Bennett', bloodGroup: 'O+', allergies: 'Penicillin (mild rash)', chronicConditions: 'Mild seasonal asthma', pastSurgeries: 'Appendectomy (2014)', familyHistory: 'Hypertension (paternal)', clinicalNotes: 'Routine annual spirometry stable.', recordedDate: offsetDateISO(-18), recordedBy: 'Dr. Evelyn Reed' },
+    { id: 'HIS_SEED_802', historyId: 'HIS-802', patientDocId: 'PAT_SEED_1002', patientName: 'Marcus Chen', bloodGroup: 'A+', allergies: 'None reported', chronicConditions: 'Migraine with aura', pastSurgeries: 'None', familyHistory: 'Type 2 Diabetes (maternal)', clinicalNotes: 'Tracking frequency in outpatient neurology clinic.', recordedDate: offsetDateISO(-14), recordedBy: 'Dr. Arjun Mehta' },
+    { id: 'HIS_SEED_803', historyId: 'HIS-803', patientDocId: 'PAT_SEED_1006', patientName: 'Nathaniel Cole', bloodGroup: 'B+', allergies: 'Sulfa drugs', chronicConditions: 'Osteoarthritis (right knee)', pastSurgeries: 'Arthroscopic meniscus repair (2025)', familyHistory: 'Coronary artery disease', clinicalNotes: 'Completed physical therapy Phase II.', recordedDate: offsetDateISO(-2), recordedBy: 'Dr. David Adams' },
+  ];
+
+  const medicalReportsData = [
+    { id: 'REP_SEED_901', reportId: 'REP-901', patientDocId: 'PAT_SEED_1001', patientName: 'Olivia Bennett', doctorName: 'Dr. Evelyn Reed', reportType: 'Cardiology ECG', title: '12-Lead Resting ECG & Lipid Profile', reportDate: offsetDateISO(-3), summary: 'Normal sinus rhythm (68 bpm). Total cholesterol and LDL within optimal outpatient range.', fileName: 'bennett_ecg_lipid_panel.pdf', status: 'Finalized' },
+    { id: 'REP_SEED_902', reportId: 'REP-902', patientDocId: 'PAT_SEED_1002', patientName: 'Marcus Chen', doctorName: 'Dr. Arjun Mehta', reportType: 'Radiology / Imaging', title: 'Cranial MRI Outpatient Screening', reportDate: offsetDateISO(-1), summary: 'No acute intracranial abnormality identified. Radiology review signed off for follow-up.', fileName: 'chen_mri_neurology.pdf', status: 'Finalized' },
+    { id: 'REP_SEED_903', reportId: 'REP-903', patientDocId: 'PAT_SEED_1007', patientName: 'Grace Kim', doctorName: 'Dr. Arjun Mehta', reportType: 'Lab Panel', title: 'Comprehensive Metabolic & CBC Panel', reportDate: today, summary: 'Baseline outpatient lab intake awaiting final physician sign-off.', fileName: 'kim_cbc_metabolic.pdf', status: 'Pending Review' },
+  ];
+
+  const prescriptionsData = [
+    { id: 'RX_SEED_951', prescriptionId: 'RX-951', patientDocId: 'PAT_SEED_1001', patientName: 'Olivia Bennett', doctorName: 'Dr. Evelyn Reed', medicationName: 'Albuterol Sulfate HFA', dosage: '90 mcg/actuation', frequency: '2 puffs every 6 hours as needed', prescribedDate: offsetDateISO(-10), refillsRemaining: 3, status: 'Active', instructions: 'Use prior to exercise or shortness of breath.' },
+    { id: 'RX_SEED_952', prescriptionId: 'RX-952', patientDocId: 'PAT_SEED_1002', patientName: 'Marcus Chen', doctorName: 'Dr. Arjun Mehta', medicationName: 'Sumatriptan Succinate', dosage: '50 mg tablet', frequency: 'At migraine onset (max 200 mg/24h)', prescribedDate: offsetDateISO(-6), refillsRemaining: 2, status: 'Active', instructions: 'Take with water at earliest onset of aura.' },
+    { id: 'RX_SEED_953', prescriptionId: 'RX-953', patientDocId: 'PAT_SEED_1006', patientName: 'Nathaniel Cole', doctorName: 'Dr. David Adams', medicationName: 'Naproxen Sodium', dosage: '220 mg tablet', frequency: 'Every 12 hours with food', prescribedDate: offsetDateISO(-2), refillsRemaining: 1, status: 'Active', instructions: 'Short-term post-op joint comfort regimen.' },
+  ];
+
   for (const dm of documentsData) {
     const { id, ...rest } = dm;
     batch.set(doc(db, 'documents', id), { ...rest, ownerId: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  }
+  for (const mh of medicalHistoriesData) {
+    const { id, ...rest } = mh;
+    batch.set(doc(db, 'medicalHistories', id), { ...rest, ownerId: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  }
+  for (const mr of medicalReportsData) {
+    const { id, ...rest } = mr;
+    batch.set(doc(db, 'medicalReports', id), { ...rest, ownerId: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  }
+  for (const rx of prescriptionsData) {
+    const { id, ...rest } = rx;
+    batch.set(doc(db, 'prescriptions', id), { ...rest, ownerId: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   }
 
   batch.set(doc(db, 'activityLogs', 'LOG_SEED_001'), {

@@ -251,6 +251,71 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "fullName", "email", "phone", "dateOfBirth", "updatedAt"]
+    },
+    "MedicalHistory": {
+      "title": "MedicalHistory",
+      "description": "Private patient medical history including allergies, chronic conditions, and past procedures.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "historyId": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "patientDocId": { "type": "string", "maxLength": 128 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "bloodGroup": { "type": "string", "maxLength": 12 },
+        "allergies": { "type": "string", "maxLength": 300 },
+        "chronicConditions": { "type": "string", "maxLength": 400 },
+        "pastSurgeries": { "type": "string", "maxLength": 400 },
+        "familyHistory": { "type": "string", "maxLength": 400 },
+        "clinicalNotes": { "type": "string", "maxLength": 600 },
+        "recordedDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "historyId", "patientName", "allergies", "chronicConditions", "recordedDate", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "MedicalReport": {
+      "title": "MedicalReport",
+      "description": "Private diagnostic, laboratory, imaging, or discharge medical report record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "patientDocId": { "type": "string", "maxLength": 128 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "reportType": { "type": "string", "enum": ["Lab Panel", "Radiology / Imaging", "Cardiology ECG", "Pathology", "Discharge Summary"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "reportDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "status": { "type": "string", "enum": ["Finalized", "Pending Review", "Archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "reportId", "patientName", "doctorName", "reportType", "title", "reportDate", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "Prescription": {
+      "title": "Prescription",
+      "description": "Private patient medication prescription record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prescriptionId": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "patientDocId": { "type": "string", "maxLength": 128 },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "medicationName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "dosage": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "frequency": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "prescribedDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "refillsRemaining": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Active", "Completed", "Discontinued"] },
+        "instructions": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "prescriptionId", "patientName", "doctorName", "medicationName", "dosage", "frequency", "prescribedDate", "refillsRemaining", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -265,6 +330,9 @@
     "/insuranceRecords/{recordDocId}": { "schema": "InsuranceRecord", "description": "Patient insurance records." },
     "/invoices/{invoiceDocId}": { "schema": "Invoice", "description": "Patient billing invoices and inquiries." },
     "/documents/{documentDocId}": { "schema": "DocumentRecord", "description": "Categorized document metadata." },
+    "/medicalHistories/{historyDocId}": { "schema": "MedicalHistory", "description": "Private patient medical history records." },
+    "/medicalReports/{reportDocId}": { "schema": "MedicalReport", "description": "Private patient medical reports." },
+    "/prescriptions/{prescriptionDocId}": { "schema": "Prescription", "description": "Private patient prescriptions." },
     "/aiMessages/{messageDocId}": { "schema": "AiMessage", "description": "AI assistant conversation log." },
     "/activityLogs/{logDocId}": { "schema": "ActivityLog", "description": "Immutable administrative audit logs." },
     "/workspaceSettings/{userId}": { "schema": "WorkspaceSettings", "description": "Per-user settings and seed sentinel." }

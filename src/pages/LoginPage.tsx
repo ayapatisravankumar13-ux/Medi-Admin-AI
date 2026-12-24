@@ -1,18 +1,55 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Activity, ShieldCheck, CalendarCheck2, FileCheck2, ArrowRight } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Activity,
+  ShieldCheck,
+  CalendarCheck2,
+  FileCheck2,
+  ArrowRight,
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  Mail,
+  Lock,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { DOCTOR_AVATARS } from '../services/dataService';
-import { ToastContainer } from '../components/ui/Primitives';
+import { ToastContainer, inputClass, labelClass } from '../components/ui/Primitives';
 
 export const LoginPage: React.FC = () => {
-  const { loginWithGoogle, toasts, dismissToast } = useApp();
+  const { loginWithGoogle, loginWithEmail, toasts, dismissToast } = useApp();
+  const navigate = useNavigate();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const handleLogin = async () => {
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (!email.trim() || !password) {
+      setErrorMsg('Please enter both your email address and password.');
+      return;
+    }
+    setSigningIn(true);
+    try {
+      await loginWithEmail(email, password);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in right now.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setErrorMsg('');
     setSigningIn(true);
     try {
       await loginWithGoogle('admin');
+      navigate('/', { replace: true });
     } finally {
       setSigningIn(false);
     }
@@ -30,13 +67,22 @@ export const LoginPage: React.FC = () => {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#08172C] via-[#0B1F3A]/65 to-[#0B1F3A]/35" />
 
-        <div className="relative z-10 flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-[#2563EB] flex items-center justify-center">
-            <Activity className="w-5 h-5 text-white" />
-          </div>
-          <span className="font-display font-bold text-lg text-white tracking-tight">
-            Medi Admin AI
-          </span>
+        <div className="relative z-10 flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-[#2563EB] flex items-center justify-center">
+              <Activity className="w-5 h-5 text-white" />
+            </div>
+            <span className="font-display font-bold text-lg text-white tracking-tight">
+              Medi Admin AI
+            </span>
+          </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium text-white transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Public Demo Dashboard
+          </Link>
         </div>
 
         <div className="relative z-10 max-w-xl">
@@ -47,9 +93,8 @@ export const LoginPage: React.FC = () => {
             Coordinated hospital administration with human oversight.
           </h1>
           <p className="text-sm text-slate-200 leading-relaxed mb-8">
-            Streamline patient intake, conflict-free physician scheduling, appointment reminders,
-            insurance verification, billing inquiries, and AI-assisted documentation inside a single
-            enterprise workspace.
+            Sign in to securely access private patient personal details, medical history, diagnostic
+            reports, prescriptions, billing invoices, and insurance verification workflows.
           </p>
           <div className="grid grid-cols-3 gap-6 pt-6 border-t border-white/15">
             <div>
@@ -59,40 +104,112 @@ export const LoginPage: React.FC = () => {
             </div>
             <div>
               <FileCheck2 className="w-4 h-4 text-sky-300 mb-2" />
-              <p className="text-xs font-semibold text-white">Insurance &amp; Billing</p>
-              <p className="text-[11px] text-slate-300 mt-0.5">Expiry and inquiry tracking</p>
+              <p className="text-xs font-semibold text-white">Medical Records &amp; Billing</p>
+              <p className="text-[11px] text-slate-300 mt-0.5">Reports, Rx &amp; insurance</p>
             </div>
             <div>
               <ShieldCheck className="w-4 h-4 text-sky-300 mb-2" />
-              <p className="text-xs font-semibold text-white">Human Supervision</p>
-              <p className="text-[11px] text-slate-300 mt-0.5">Approval before every action</p>
+              <p className="text-xs font-semibold text-white">Protected Patient Access</p>
+              <p className="text-[11px] text-slate-300 mt-0.5">Authenticated staff only</p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right Staff Sign-In Column */}
-      <div className="lg:col-span-5 flex flex-col justify-center items-center px-6 py-12 bg-[#0F2442]/5">
-        <div className="w-full max-w-sm bg-white border border-slate-200 rounded-xl p-8">
-          <div className="flex lg:hidden items-center gap-2.5 mb-8">
-            <div className="w-8 h-8 rounded-lg bg-[#0B1F3A] flex items-center justify-center">
-              <Activity className="w-4 h-4 text-white" />
-            </div>
-            <span className="font-display font-bold text-base text-slate-900">Medi Admin AI</span>
+      {/* Right Sign-In Column */}
+      <div className="lg:col-span-5 flex flex-col justify-center items-center px-6 py-10 bg-[#0F2442]/5">
+        <div className="w-full max-w-sm bg-white border border-slate-200 rounded-xl p-7 sm:p-8">
+          <div className="flex lg:hidden items-center justify-between gap-2.5 mb-6">
+            <Link to="/" className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-[#0B1F3A] flex items-center justify-center">
+                <Activity className="w-4 h-4 text-white" />
+              </div>
+              <span className="font-display font-bold text-base text-slate-900">Medi Admin AI</span>
+            </Link>
+            <Link to="/" className="text-xs font-medium text-[#2563EB] hover:underline">
+              Demo Dashboard
+            </Link>
           </div>
 
-          <p className="text-xs font-medium text-[#0B1F3A] mb-1">Authorized Personnel Only</p>
+          <p className="text-xs font-medium text-[#0B1F3A] mb-1">Authorized Healthcare Access</p>
           <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
-            Admin &amp; staff sign in
+            Sign in to workspace
           </h2>
-          <p className="text-sm text-slate-500 mt-1.5 mb-8">
-            Access scheduling controls, patient records, insurance workflows, billing, and analytics.
+          <p className="text-xs text-slate-500 mt-1.5 mb-6">
+            Authenticate to view and manage private patient records, medical reports, billing, and
+            insurance.
           </p>
+
+          {errorMsg && (
+            <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed">
+              {errorMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleEmailLogin} className="space-y-4">
+            <div>
+              <label htmlFor="login-email" className={labelClass}>
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="login-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={`${inputClass} pl-9`}
+                  placeholder="staff@meridianmed.org"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="login-password" className={labelClass}>
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={`${inputClass} pl-9 pr-9`}
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={signingIn}
+              className="w-full py-2.5 px-4 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-60"
+            >
+              {signingIn ? 'Signing in...' : 'Sign In with Email'}
+            </button>
+          </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="text-[11px] font-medium text-slate-400 uppercase">Or</span>
+            <div className="flex-1 h-px bg-slate-200" />
+          </div>
 
           <button
             type="button"
             disabled={signingIn}
-            onClick={handleLogin}
+            onClick={handleGoogleLogin}
             className="w-full flex items-center justify-center gap-3 px-4 py-2.5 bg-[#0B1F3A] hover:bg-[#142D4F] text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-60"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -113,28 +230,24 @@ export const LoginPage: React.FC = () => {
                 d="M12.17 6.13c1.54 0 2.92.53 4.01 1.57l3-3C17.36 3.01 14.99 2 12.17 2 8.07 2 4.52 4.35 2.79 7.79l3.49 2.68c.83-2.49 3.15-4.34 5.89-4.34z"
               />
             </svg>
-            <span>{signingIn ? 'Signing in...' : 'Continue as Admin / Staff'}</span>
+            <span>Continue with Google</span>
           </button>
 
-          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col gap-2.5">
+          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col gap-2">
             <Link
-              to="/patient-login"
+              to="/register"
               className="w-full inline-flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#EFF6FF] hover:bg-blue-100/70 text-[#1E3A8A] text-xs font-medium transition-colors"
             >
-              <span>Existing patient? Patient Login</span>
+              <span>New staff or clinician? Create an account</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </Link>
             <Link
-              to="/patient-signup"
+              to="/patient-login"
               className="w-full inline-flex items-center justify-between px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors"
             >
-              <span>New patient? Create an account</span>
+              <span>Patient self-service portal login</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </Link>
-            <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
-              All administrative actions and AI approvals are recorded in the activity audit log.
-              Patient accounts cannot access this staff console.
-            </p>
           </div>
         </div>
       </div>

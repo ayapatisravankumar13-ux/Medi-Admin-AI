@@ -22,20 +22,25 @@ const api = axios.create({
   },
 });
 
-// Attach verified Firebase ID token as Bearer header for FastAPI authorization checks
+// Attach verified Firebase ID token as Bearer header and block unauthenticated private API calls
 api.interceptors.request.use(
   async (config) => {
-    try {
-      const currentUser = auth?.currentUser;
-      if (currentUser) {
-        const token = await currentUser.getIdToken();
-        if (token) {
-          config.headers = config.headers || {};
-          config.headers.Authorization = `Bearer ${token}`;
-        }
+    const urlPath = config.url || '';
+    const isPublicEndpoint = urlPath === '/health' || urlPath === '/api/health';
+    const currentUser = auth?.currentUser;
+    if (!isPublicEndpoint && !currentUser) {
+      return Promise.reject({
+        status: 401,
+        message: 'Authentication required to access private patient APIs.',
+        isNetworkError: false,
+      });
+    }
+    if (currentUser) {
+      const token = await currentUser.getIdToken();
+      if (token) {
+        config.headers = config.headers || {};
+        config.headers.Authorization = `Bearer ${token}`;
       }
-    } catch {
-      // Proceed without token if user session is refreshing
     }
     return config;
   },

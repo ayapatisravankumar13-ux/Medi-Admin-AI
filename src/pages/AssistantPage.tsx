@@ -147,9 +147,13 @@ export const AssistantPage: React.FC = () => {
         });
         responseData = res.data;
       } else {
+        const idToken = await firebaseUser.getIdToken();
         const res = await fetch('/api/ai/assistant', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
           body: JSON.stringify({
             prompt: clean,
             contextSnapshot,

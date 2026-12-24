@@ -243,6 +243,62 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMedicalHistory(data) {
+      return data.keys().hasAll(['ownerId', 'historyId', 'patientName', 'allergies', 'chronicConditions', 'recordedDate', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'historyId', 'patientDocId', 'patientName', 'bloodGroup', 'allergies', 'chronicConditions', 'pastSurgeries', 'familyHistory', 'clinicalNotes', 'recordedDate', 'recordedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidCode(data.historyId, 3, 40)
+        && isOptionalString(data, 'patientDocId', 128)
+        && isStringBounded(data.patientName, 2, 120)
+        && isOptionalString(data, 'bloodGroup', 12)
+        && isStringBounded(data.allergies, 0, 300)
+        && isStringBounded(data.chronicConditions, 0, 400)
+        && isOptionalString(data, 'pastSurgeries', 400)
+        && isOptionalString(data, 'familyHistory', 400)
+        && isOptionalString(data, 'clinicalNotes', 600)
+        && isValidDate(data.recordedDate)
+        && isStringBounded(data.recordedBy, 1, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicalReport(data) {
+      return data.keys().hasAll(['ownerId', 'reportId', 'patientName', 'doctorName', 'reportType', 'title', 'reportDate', 'summary', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'reportId', 'patientDocId', 'patientName', 'doctorName', 'reportType', 'title', 'reportDate', 'summary', 'fileName', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidCode(data.reportId, 3, 40)
+        && isOptionalString(data, 'patientDocId', 128)
+        && isStringBounded(data.patientName, 2, 120)
+        && isStringBounded(data.doctorName, 2, 120)
+        && data.reportType in ['Lab Panel', 'Radiology / Imaging', 'Cardiology ECG', 'Pathology', 'Discharge Summary']
+        && isStringBounded(data.title, 2, 160)
+        && isValidDate(data.reportDate)
+        && isStringBounded(data.summary, 2, 600)
+        && isOptionalString(data, 'fileName', 180)
+        && data.status in ['Finalized', 'Pending Review', 'Archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrescription(data) {
+      return data.keys().hasAll(['ownerId', 'prescriptionId', 'patientName', 'doctorName', 'medicationName', 'dosage', 'frequency', 'prescribedDate', 'refillsRemaining', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'prescriptionId', 'patientDocId', 'patientName', 'doctorName', 'medicationName', 'dosage', 'frequency', 'prescribedDate', 'refillsRemaining', 'status', 'instructions', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && isValidCode(data.prescriptionId, 3, 40)
+        && isOptionalString(data, 'patientDocId', 128)
+        && isStringBounded(data.patientName, 2, 120)
+        && isStringBounded(data.doctorName, 2, 120)
+        && isStringBounded(data.medicationName, 2, 140)
+        && isStringBounded(data.dosage, 1, 80)
+        && isStringBounded(data.frequency, 2, 120)
+        && isValidDate(data.prescribedDate)
+        && data.refillsRemaining is int && data.refillsRemaining >= 0 && data.refillsRemaining <= 12
+        && data.status in ['Active', 'Completed', 'Discontinued']
+        && isOptionalString(data, 'instructions', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAiMessage(data) {
       return data.keys().hasAll(['ownerId', 'role', 'content', 'actionStatus', 'createdAt'])
         && data.keys().hasOnly(['ownerId', 'role', 'content', 'actionStatus', 'actionType', 'actionTitle', 'actionSummary', 'createdAt'])
@@ -291,11 +347,10 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          incoming().role == 'patient' ||
-          (isVerified() && incoming().role == 'staff') ||
+          incoming().role in ['patient', 'staff', 'viewer'] ||
           (isBootstrappedAdmin() && incoming().role == 'admin')
         );
-      allow update: if isVerified() && isValidId(userId)
+      allow update: if isSignedIn() && isValidId(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
@@ -311,55 +366,55 @@ service cloud.firestore {
     match /patients/{patientDocId} {
       allow get: if isSignedIn() && isValidId(patientDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(patientDocId)
+      allow create: if isSignedIn() && isValidId(patientDocId)
         && isValidPatient(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(patientDocId)
+      allow update: if isSignedIn() && isValidId(patientDocId)
         && isValidPatient(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (isOwnerField(existing()) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['patientId', 'fullName', 'phone', 'email', 'dateOfBirth', 'registrationDate', 'status', 'insuranceStatus', 'notes', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(patientDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(patientDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
     // Doctors
     match /doctors/{doctorDocId} {
       allow get: if isSignedIn() && isValidId(doctorDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(doctorDocId)
+      allow create: if isSignedIn() && isValidId(doctorDocId)
         && isValidDoctor(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(doctorDocId)
+      allow update: if isSignedIn() && isValidId(doctorDocId)
         && isValidDoctor(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (isOwnerField(existing()) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['doctorId', 'fullName', 'specialization', 'phone', 'email', 'availabilityStatus', 'workingHours', 'avatarUrl', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(doctorDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(doctorDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
-    // Public Doctors Directory (non-PII fields only for patient booking)
+    // Public Doctors Directory (non-PII fields only for signed-in patient booking)
     match /publicDoctors/{doctorDocId} {
       allow get: if isSignedIn() && isValidId(doctorDocId) && existing().doctorId is string;
       allow list: if isSignedIn() && existing().availabilityStatus in ['Available', 'In Consultation', 'On Leave'];
-      allow create: if isVerified() && isValidId(doctorDocId)
+      allow create: if isSignedIn() && isValidId(doctorDocId)
         && isValidPublicDoctor(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(doctorDocId)
+      allow update: if isSignedIn() && isValidId(doctorDocId)
         && isValidPublicDoctor(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().updatedAt == request.time
         && (isOwnerField(existing()) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['doctorId', 'fullName', 'specialization', 'availabilityStatus', 'workingHours', 'avatarUrl', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(doctorDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(doctorDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
     // Booked Time Slots (non-PII conflict prevention for patient self-booking)
@@ -400,21 +455,20 @@ service cloud.firestore {
         && isValidAppointment(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (isVerified() || (('patientUid' in incoming()) && incoming().patientUid == request.auth.uid && incoming().status == 'Pending'));
+        && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(appointmentDocId)
         && isValidAppointment(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isVerified() && (isOwnerField(existing()) || existing().patientUid == request.auth.uid || isAdmin()) && (
+          ((isOwnerField(existing()) || isAdmin()) && (
             (existing().status != 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'durationMinutes', 'reason', 'status', 'doctorDocId', 'doctorName', 'specialization', 'updatedAt'])) ||
             (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'time', 'durationMinutes', 'reason', 'status', 'doctorDocId', 'doctorName', 'specialization', 'updatedAt']))
           )) ||
           (existing().patientUid == request.auth.uid && existing().status != 'Cancelled' && incoming().status == 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
-      allow delete: if isVerified() && isValidId(appointmentDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(appointmentDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
     // Reminders
@@ -425,84 +479,140 @@ service cloud.firestore {
         && isValidReminder(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (isVerified() || incoming().status == 'Pending');
-      allow update: if isVerified() && isValidId(reminderDocId)
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(reminderDocId)
         && isValidReminder(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (isOwnerField(existing()) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['channel', 'scheduledFor', 'message', 'status', 'approvedBy', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(reminderDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(reminderDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
     // Insurance Records
     match /insuranceRecords/{recordDocId} {
       allow get: if isSignedIn() && isValidId(recordDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(recordDocId)
+      allow create: if isSignedIn() && isValidId(recordDocId)
         && isValidInsuranceRecord(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(recordDocId)
+      allow update: if isSignedIn() && isValidId(recordDocId)
         && isValidInsuranceRecord(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (isOwnerField(existing()) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'policyNumber', 'expiryDate', 'verificationStatus', 'documentName', 'coverageSummary', 'notes', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(recordDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(recordDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
     // Invoices
     match /invoices/{invoiceDocId} {
       allow get: if isSignedIn() && isValidId(invoiceDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(invoiceDocId)
+      allow create: if isSignedIn() && isValidId(invoiceDocId)
         && isValidInvoice(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(invoiceDocId)
+      allow update: if isSignedIn() && isValidId(invoiceDocId)
         && isValidInvoice(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (isOwnerField(existing()) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['serviceDescription', 'amount', 'paidAmount', 'balanceDue', 'dueDate', 'status', 'inquiryNotes', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(invoiceDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(invoiceDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
     // Documents
     match /documents/{documentDocId} {
       allow get: if isSignedIn() && isValidId(documentDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(documentDocId)
+      allow create: if isSignedIn() && isValidId(documentDocId)
         && isValidDocumentRecord(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(documentDocId)
+      allow update: if isSignedIn() && isValidId(documentDocId)
         && isValidDocumentRecord(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (isOwnerField(existing()) || isAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'relatedPatientName', 'status', 'notes', 'updatedAt']);
-      allow delete: if isVerified() && isValidId(documentDocId) && (isOwnerField(existing()) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(documentDocId) && (isOwnerField(existing()) || isAdmin());
+    }
+
+    // Medical Histories (Private Clinical History)
+    match /medicalHistories/{historyDocId} {
+      allow get: if isSignedIn() && isValidId(historyDocId) && (isOwnerField(existing()) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(historyDocId)
+        && isValidMedicalHistory(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(historyDocId)
+        && isValidMedicalHistory(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwnerField(existing()) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['bloodGroup', 'allergies', 'chronicConditions', 'pastSurgeries', 'familyHistory', 'clinicalNotes', 'recordedDate', 'recordedBy', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(historyDocId) && (isOwnerField(existing()) || isAdmin());
+    }
+
+    // Medical Reports (Private Diagnostic & Lab Reports)
+    match /medicalReports/{reportDocId} {
+      allow get: if isSignedIn() && isValidId(reportDocId) && (isOwnerField(existing()) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(reportDocId)
+        && isValidMedicalReport(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(reportDocId)
+        && isValidMedicalReport(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwnerField(existing()) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['doctorName', 'reportType', 'title', 'reportDate', 'summary', 'fileName', 'status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(reportDocId) && (isOwnerField(existing()) || isAdmin());
+    }
+
+    // Prescriptions (Private Medication Prescriptions)
+    match /prescriptions/{prescriptionDocId} {
+      allow get: if isSignedIn() && isValidId(prescriptionDocId) && (isOwnerField(existing()) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(prescriptionDocId)
+        && isValidPrescription(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(prescriptionDocId)
+        && isValidPrescription(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwnerField(existing()) || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['doctorName', 'medicationName', 'dosage', 'frequency', 'prescribedDate', 'refillsRemaining', 'status', 'instructions', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(prescriptionDocId) && (isOwnerField(existing()) || isAdmin());
     }
 
     // AI Assistant Messages
     match /aiMessages/{messageDocId} {
       allow get: if isSignedIn() && isValidId(messageDocId) && (isOwnerField(existing()) || isAdmin());
       allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
-      allow create: if isVerified() && isValidId(messageDocId)
+      allow create: if isSignedIn() && isValidId(messageDocId)
         && isValidAiMessage(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time;
-      allow update: if isVerified() && isValidId(messageDocId)
+      allow update: if isSignedIn() && isValidId(messageDocId)
         && isValidAiMessage(incoming())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
@@ -510,7 +620,7 @@ service cloud.firestore {
         && existing().actionStatus == 'pending'
         && incoming().actionStatus in ['approved', 'declined']
         && incoming().diff(existing()).affectedKeys().hasOnly(['actionStatus']);
-      allow delete: if isVerified() && isValidId(messageDocId) && isOwnerField(existing());
+      allow delete: if isSignedIn() && isValidId(messageDocId) && isOwnerField(existing());
     }
 
     // Activity Logs (Append-Only Immutable Audit Trail)
@@ -528,12 +638,12 @@ service cloud.firestore {
     match /workspaceSettings/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
       allow list: if false;
-      allow create: if isVerified() && isValidId(userId)
+      allow create: if isSignedIn() && isValidId(userId)
         && request.auth.uid == userId
         && isValidWorkspaceSettings(incoming())
         && incoming().ownerId == request.auth.uid
         && incoming().updatedAt == request.time;
-      allow update: if isVerified() && isValidId(userId)
+      allow update: if isSignedIn() && isValidId(userId)
         && request.auth.uid == userId
         && isValidWorkspaceSettings(incoming())
         && incoming().ownerId == existing().ownerId

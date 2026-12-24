@@ -1,8 +1,11 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import { initializeApp, getApps, getApp } from 'firebase-admin/app';
+import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 
 dotenv.config();
 
@@ -11,6 +14,54 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
+
+// Load Firebase projectId from firebase-applet-config.json (token verification needs no IAM)
+const firebaseConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+let firebaseProjectId = '';
+try {
+  const rawConfig = fs.readFileSync(firebaseConfigPath, 'utf-8');
+  const parsed = JSON.parse(rawConfig) as { projectId?: string };
+  firebaseProjectId = parsed.projectId || '';
+} catch {
+  firebaseProjectId = process.env.FIREBASE_PROJECT_ID || '';
+}
+
+const adminApp = getApps().length
+  ? getApp()
+  : initializeApp(firebaseProjectId ? { projectId: firebaseProjectId } : undefined);
+const adminAuth = getAuth(adminApp);
+
+interface AuthenticatedRequest extends Request {
+  user?: DecodedIdToken;
+}
+
+async function requireFirebaseAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  if (!firebaseProjectId) {
+    res.status(503).json({ error: 'Authentication service is not configured.' });
+    return;
+  }
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required. Please sign in to access this resource.' });
+    return;
+  }
+  const idToken = authHeader.slice('Bearer '.length).trim();
+  if (!idToken) {
+    res.status(401).json({ error: 'Invalid authentication token.' });
+    return;
+  }
+  try {
+    const decoded = await adminAuth.verifyIdToken(idToken);
+    req.user = decoded;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Session expired or unauthorized. Please sign in again.' });
+  }
+}
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -85,11 +136,20 @@ async function startServer() {
     res.json({ status: 'ok', service: 'medi-admin-ai-proxy' });
   });
 
-  app.post('/api/ai/assistant', async (req, res) => {
+  // Protect all other /api/* endpoints with Firebase ID token verification
+  app.use('/api', (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (req.path === '/health') {
+      next();
+      return;
+    }
+    requireFirebaseAuth(req, res, next);
+  });
+
+  app.post('/api/ai/assistant', async (req: AuthenticatedRequest, res: Response) => {
     try {
       if (!process.env.GEMINI_API_KEY) {
-        res.status(500).json({
-          error: 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+        res.status(503).json({
+          error: 'AI assistant service is not configured on this server.',
         });
         return;
       }
@@ -155,13 +215,18 @@ async function startServer() {
     } catch (error: unknown) {
       const errObj = error as { status?: number; message?: string };
       console.error('AI assistant route error:', errObj?.message || error);
-      const status = typeof errObj?.status === 'number' && errObj.status >= 400 ? errObj.status : 500;
+      const status = typeof errObj?.status === 'number' && errObj.status >= 400 && errObj.status < 500
+        ? errObj.status
+        : 500;
       res.status(status).json({
-        error:
-          errObj?.message ||
-          'Unable to complete the AI assistant request right now. Please try again.',
+        error: 'Unable to complete the AI assistant request right now. Please try again.',
       });
     }
+  });
+
+  // Return 404 JSON for any unhandled /api/* route
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   if (!isProd) {

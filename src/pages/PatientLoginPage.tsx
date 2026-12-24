@@ -61,13 +61,19 @@ export const PatientLoginPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-4 shrink-0">
           <Link
+            to="/"
+            className="text-xs font-medium text-slate-600 hover:text-[#0B1F3A] whitespace-nowrap"
+          >
+            Dashboard
+          </Link>
+          <Link
             to="/patient-signup"
             className="text-xs font-medium text-[#0284C7] hover:text-[#0369A1] whitespace-nowrap"
           >
             New Patient Sign Up
           </Link>
           <Link
-            to="/admin-login"
+            to="/login"
             className="hidden sm:inline text-xs font-medium text-slate-600 hover:text-[#0B1F3A] transition-colors whitespace-nowrap"
           >
             Staff / Admin Login

@@ -13,6 +13,14 @@ export type DocumentCategory = 'Patient' | 'Insurance' | 'Billing' | 'Administra
 export type DocumentStatus = 'Verified' | 'Pending Review' | 'Archived';
 export type AiActionStatus = 'none' | 'pending' | 'approved' | 'declined';
 export type AiMode = 'gemini_proxy' | 'fastapi_ai';
+export type MedicalReportType =
+  | 'Lab Panel'
+  | 'Radiology / Imaging'
+  | 'Cardiology ECG'
+  | 'Pathology'
+  | 'Discharge Summary';
+export type MedicalReportStatus = 'Finalized' | 'Pending Review' | 'Archived';
+export type PrescriptionStatus = 'Active' | 'Completed' | 'Discontinued';
 
 // Validation constants mirrored verbatim from firebase-blueprint.json
 export const FIELD_LIMITS = {
@@ -199,6 +207,59 @@ export interface DocumentRecord {
   status: DocumentStatus;
   uploadedBy: string;
   notes?: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface MedicalHistoryRecord {
+  id: string;
+  ownerId: string;
+  historyId: string;
+  patientDocId?: string;
+  patientName: string;
+  bloodGroup?: string;
+  allergies: string;
+  chronicConditions: string;
+  pastSurgeries?: string;
+  familyHistory?: string;
+  clinicalNotes?: string;
+  recordedDate: string;
+  recordedBy: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface MedicalReportRecord {
+  id: string;
+  ownerId: string;
+  reportId: string;
+  patientDocId?: string;
+  patientName: string;
+  doctorName: string;
+  reportType: MedicalReportType;
+  title: string;
+  reportDate: string;
+  summary: string;
+  fileName?: string;
+  status: MedicalReportStatus;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface PrescriptionRecord {
+  id: string;
+  ownerId: string;
+  prescriptionId: string;
+  patientDocId?: string;
+  patientName: string;
+  doctorName: string;
+  medicationName: string;
+  dosage: string;
+  frequency: string;
+  prescribedDate: string;
+  refillsRemaining: number;
+  status: PrescriptionStatus;
+  instructions?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }

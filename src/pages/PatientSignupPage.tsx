@@ -108,13 +108,19 @@ export const PatientSignupPage: React.FC = () => {
         </Link>
         <div className="flex items-center gap-4 shrink-0">
           <Link
+            to="/"
+            className="text-xs font-medium text-slate-600 hover:text-[#0B1F3A] whitespace-nowrap"
+          >
+            Dashboard
+          </Link>
+          <Link
             to="/patient-login"
             className="text-xs font-medium text-[#0284C7] hover:text-[#0369A1] whitespace-nowrap"
           >
             Existing Patient Login
           </Link>
           <Link
-            to="/admin-login"
+            to="/login"
             className="hidden sm:inline text-xs font-medium text-slate-500 hover:text-[#0B1F3A] whitespace-nowrap"
           >
             Staff Login
