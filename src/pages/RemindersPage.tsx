@@ -20,8 +20,11 @@ const TABS: ('All' | 'Upcoming' | 'Pending' | 'Sent' | 'Failed')[] = [
 ];
 
 export const RemindersPage: React.FC = () => {
-  const { reminders, patients, appointments, firebaseUser, profile, refreshData, pushToast } =
+  const { reminders, patients, appointments, profile, refreshData, pushToast } =
     useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [tab, setTab] = useState<'All' | 'Upcoming' | 'Pending' | 'Sent' | 'Failed'>('All');
   const [open, setOpen] = useState(false);
@@ -43,10 +46,9 @@ export const RemindersPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile) return;
     setSaving(true);
     try {
-      await createReminder(firebaseUser.uid, profile.displayName, {
+      await createReminder(actorId, actorName, {
         reminderId: `REM-${Math.floor(410 + Math.random() * 589)}`,
         appointmentId: form.appointmentId,
         patientName: form.patientName.trim(),
@@ -68,15 +70,14 @@ export const RemindersPage: React.FC = () => {
   };
 
   const transition = async (id: string, status: ReminderStatus, label: string) => {
-    if (!firebaseUser || !profile) return;
     try {
       await updateReminder(
-        firebaseUser.uid,
-        profile.displayName,
+        actorId,
+        actorName,
         id,
         {
           status,
-          ...(status === 'Approved' || status === 'Sent' ? { approvedBy: profile.displayName } : {}),
+          ...(status === 'Approved' || status === 'Sent' ? { approvedBy: actorName } : {}),
         },
         label
       );

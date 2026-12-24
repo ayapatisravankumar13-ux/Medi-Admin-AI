@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Server, Database, CheckCircle2, XCircle, Search } from 'lucide-react';
+import { Server, Database, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   AvatarWithFallback,
@@ -10,31 +10,21 @@ import {
 import {
   updateUserProfileDetails,
   updateWorkspaceSettings,
-  updateUserRoleByAdmin,
 } from '../services/dataService';
 import { fastApiEndpoints, FASTAPI_BASE_URL } from '../api/axios.js';
-import { AiMode, UserRole } from '../types/models';
-
-const PERMISSIONS_MATRIX = [
-  { capability: 'View patients & appointments', admin: true, staff: true, viewer: true },
-  { capability: 'Register / edit patients & doctors', admin: true, staff: true, viewer: false },
-  { capability: 'Approve reminders & AI actions', admin: true, staff: true, viewer: false },
-  { capability: 'Manage invoices & billing inquiries', admin: true, staff: true, viewer: false },
-  { capability: 'Modify user roles & RBAC policies', admin: true, staff: false, viewer: false },
-];
+import { AiMode } from '../types/models';
 
 export const SettingsPage: React.FC = () => {
   const {
     profile,
     settings,
-    users,
     activityLogs,
-    firebaseUser,
-    isAdmin,
     refreshData,
     loadDemoData,
     pushToast,
   } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [department, setDepartment] = useState(profile?.department || '');
@@ -62,7 +52,6 @@ export const SettingsPage: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser) return;
     if (!displayName.trim()) {
       pushToast('Display name cannot be empty.', 'error');
       return;
@@ -73,11 +62,11 @@ export const SettingsPage: React.FC = () => {
     }
     setSaving(true);
     try {
-      await updateUserProfileDetails(firebaseUser.uid, {
+      await updateUserProfileDetails(actorId, {
         displayName: displayName.trim(),
         department: department.trim(),
       });
-      await updateWorkspaceSettings(firebaseUser.uid, {
+      await updateWorkspaceSettings(actorId, {
         facilityName: facilityName.trim(),
         aiMode,
       });
@@ -100,16 +89,6 @@ export const SettingsPage: React.FC = () => {
       setPingResult(
         `Offline (${FASTAPI_BASE_URL}): ${msg}. This is expected unless your local FastAPI server is running.`
       );
-    }
-  };
-
-  const handleRoleChange = async (targetUid: string, nextRole: UserRole) => {
-    try {
-      await updateUserRoleByAdmin(targetUid, nextRole, true);
-      pushToast(`Updated user role to ${nextRole}`);
-      await refreshData();
-    } catch {
-      pushToast('Unable to update user role.', 'error');
     }
   };
 
@@ -208,8 +187,8 @@ export const SettingsPage: React.FC = () => {
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
               The Axios client module (<span className="font-mono">src/api/axios.js</span>) is
-              configured to connect to your existing Python FastAPI + PostgreSQL backend with
-              Firebase Bearer authorization headers.
+              configured to connect to your optional external Python FastAPI endpoint when local
+              mode is selected.
             </p>
             <div className="px-3 py-2 bg-[#F4F8FC] border border-slate-200 rounded-lg font-mono text-xs text-slate-800">
               {FASTAPI_BASE_URL}
@@ -224,105 +203,27 @@ export const SettingsPage: React.FC = () => {
             {pingResult && <p className="text-[11px] text-slate-600">{pingResult}</p>}
           </div>
 
-          {!settings?.demoSeeded && (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-              <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-[#2563EB]" />
-                <h2 className="text-sm font-semibold text-slate-900">Sample Hospital Dataset</h2>
-              </div>
-              <p className="text-xs text-slate-600">
-                Load fictional sample records once for exploring charts, scheduling conflicts, and
-                AI summaries.
-              </p>
-              <button
-                type="button"
-                onClick={loadDemoData}
-                className="px-3.5 py-2 text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-lg"
-              >
-                Load Sample Data
-              </button>
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-[#2563EB]" />
+              <h2 className="text-sm font-semibold text-slate-900">Sample Hospital Dataset</h2>
             </div>
-          )}
+            <p className="text-xs text-slate-600">
+              Restore the default browser-local hospital records if you want to reset charts,
+              appointments, billing, and schedules.
+            </p>
+            <button
+              type="button"
+              onClick={loadDemoData}
+              className="px-3.5 py-2 text-xs font-medium text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-lg"
+            >
+              Restore Sample Dataset
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* RBAC Permissions Matrix */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
-          <h2 className="text-sm font-semibold text-slate-900">Role-Based Access Control (RBAC)</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50/80 text-[11px] font-medium text-slate-500">
-                <th className="px-5 py-2.5">Permission / Capability</th>
-                <th className="px-5 py-2.5 text-center">Admin</th>
-                <th className="px-5 py-2.5 text-center">Staff</th>
-                <th className="px-5 py-2.5 text-center">Viewer</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {PERMISSIONS_MATRIX.map((row) => (
-                <tr key={row.capability}>
-                  <td className="px-5 py-3 text-slate-800">{row.capability}</td>
-                  {([row.admin, row.staff, row.viewer] as const).map((allowed, idx) => (
-                    <td key={idx} className="px-5 py-3 text-center">
-                      {allowed ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto" />
-                      ) : (
-                        <XCircle className="w-4 h-4 text-slate-300 mx-auto" />
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
 
-      {/* User Management (Admin only) */}
-      {isAdmin && users.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100">
-            <h2 className="text-sm font-semibold text-slate-900">User Management</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50/80 text-[11px] font-medium text-slate-500">
-                  <th className="px-5 py-2.5">Name</th>
-                  <th className="px-5 py-2.5">Email</th>
-                  <th className="px-5 py-2.5">Department</th>
-                  <th className="px-5 py-2.5">Assigned Role</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td className="px-5 py-3 font-medium text-slate-900">{u.displayName}</td>
-                    <td className="px-5 py-3 text-slate-600">{u.email}</td>
-                    <td className="px-5 py-3 text-slate-600">{u.department || '—'}</td>
-                    <td className="px-5 py-3">
-                      <select
-                        value={u.role}
-                        onChange={(e) => handleRoleChange(u.id, e.target.value as UserRole)}
-                        className="px-2.5 py-1 text-xs border border-slate-200 rounded-md bg-white"
-                      >
-                        <option value="admin">admin</option>
-                        <option value="staff">staff</option>
-                        <option value="viewer">viewer</option>
-                        <option value="patient">patient</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* Activity Logs */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

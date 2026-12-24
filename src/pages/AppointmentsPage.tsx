@@ -50,11 +50,13 @@ export const AppointmentsPage: React.FC = () => {
     appointments,
     patients,
     doctors,
-    firebaseUser,
     profile,
     refreshData,
     pushToast,
   } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [viewMode, setViewMode] = useState<'table' | 'calendar'>('table');
   const [statusFilter, setStatusFilter] = useState<'All' | AppointmentStatus>('All');
@@ -128,7 +130,6 @@ export const AppointmentsPage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile) return;
     if (liveConflict) {
       pushToast('Conflict detected. Please select an open time slot.', 'error');
       return;
@@ -142,8 +143,8 @@ export const AppointmentsPage: React.FC = () => {
     try {
       if (rescheduleTarget) {
         await updateAppointment(
-          firebaseUser.uid,
-          profile.displayName,
+          actorId,
+          actorName,
           rescheduleTarget.id,
           {
             doctorDocId: form.doctorDocId,
@@ -165,7 +166,7 @@ export const AppointmentsPage: React.FC = () => {
           setSaving(false);
           return;
         }
-        await createAppointment(firebaseUser.uid, profile.displayName, {
+        await createAppointment(actorId, actorName, {
           appointmentId: `APT-${Math.floor(400 + Math.random() * 599)}`,
           patientDocId: patient.id,
           patientName: patient.fullName,
@@ -190,11 +191,10 @@ export const AppointmentsPage: React.FC = () => {
   };
 
   const handleStatusChange = async (appt: AppointmentRecord, nextStatus: AppointmentStatus) => {
-    if (!firebaseUser || !profile) return;
     try {
       await updateAppointment(
-        firebaseUser.uid,
-        profile.displayName,
+        actorId,
+        actorName,
         appt.id,
         { status: nextStatus },
         `Marked Appointment ${nextStatus}`

@@ -59,11 +59,13 @@ export const AssistantPage: React.FC = () => {
     invoices,
     aiMessages,
     settings,
-    firebaseUser,
     profile,
     refreshData,
     pushToast,
   } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [prompt, setPrompt] = useState('');
   const [sending, setSending] = useState(false);
@@ -116,12 +118,12 @@ export const AssistantPage: React.FC = () => {
 
   const sendMessage = async (textOverride?: string) => {
     const clean = (textOverride ?? prompt).trim();
-    if (!clean || !firebaseUser || sending) return;
+    if (!clean || sending) return;
 
     setPrompt('');
     setSending(true);
     try {
-      await saveAiMessage(firebaseUser.uid, {
+      await saveAiMessage(actorId, {
         role: 'user',
         content: clean,
         actionStatus: 'none',
@@ -147,12 +149,10 @@ export const AssistantPage: React.FC = () => {
         });
         responseData = res.data;
       } else {
-        const idToken = await firebaseUser.getIdToken();
         const res = await fetch('/api/ai/assistant', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
           },
           body: JSON.stringify({
             prompt: clean,
@@ -179,7 +179,7 @@ export const AssistantPage: React.FC = () => {
       const proposal = responseData.proposedAction;
       const hasAction = proposal && proposal.type && proposal.type !== 'none';
 
-      const savedId = await saveAiMessage(firebaseUser.uid, {
+      const savedId = await saveAiMessage(actorId, {
         role: 'assistant',
         content: responseData.reply || 'Administrative response prepared.',
         actionStatus: hasAction ? 'pending' : 'none',
@@ -199,14 +199,14 @@ export const AssistantPage: React.FC = () => {
           : (err as { message?: string })?.message || 'Unable to reach AI assistant.';
       pushToast(msg, 'error');
       try {
-        await saveAiMessage(firebaseUser.uid, {
+        await saveAiMessage(actorId, {
           role: 'assistant',
           content: `Unable to complete that request right now: ${msg}`,
           actionStatus: 'none',
         });
         await refreshData();
       } catch {
-        // Avoid unhandled promise rejections if Firestore write also fails
+        // Avoid unhandled promise rejections
       }
     } finally {
       setSending(false);
@@ -214,15 +214,14 @@ export const AssistantPage: React.FC = () => {
   };
 
   const handleApproveAction = async (msgId: string, actionType?: string, actionSummary?: string) => {
-    if (!firebaseUser || !profile) return;
     setExecutingId(msgId);
     const payload = pendingPayloads[msgId];
     try {
       if (actionType === 'register_patient') {
         const fullName = payload?.fullName || 'New Patient';
         await createPatient(
-          firebaseUser.uid,
-          profile.displayName,
+          actorId,
+          actorName,
           {
             patientId: `PAT-${Math.floor(2000 + Math.random() * 7900)}`,
             fullName,
@@ -258,8 +257,8 @@ export const AssistantPage: React.FC = () => {
           throw new Error(`Conflict: ${docMatch.fullName} is already booked at ${time} on ${date}.`);
         }
         await createAppointment(
-          firebaseUser.uid,
-          profile.displayName,
+          actorId,
+          actorName,
           {
             appointmentId: `APT-${Math.floor(500 + Math.random() * 499)}`,
             patientDocId: patMatch.id,
@@ -280,8 +279,8 @@ export const AssistantPage: React.FC = () => {
         const channel =
           payload?.channel === 'Email' || payload?.channel === 'Phone' ? payload.channel : 'SMS';
         await createReminder(
-          firebaseUser.uid,
-          profile.displayName,
+          actorId,
+          actorName,
           {
             reminderId: `REM-${Math.floor(500 + Math.random() * 499)}`,
             patientName: payload?.patientName || 'Patient',
@@ -292,7 +291,7 @@ export const AssistantPage: React.FC = () => {
               payload?.message ||
               `Reminder: Upcoming appointment scheduled at Meridian General Medical Center.`,
             status: 'Approved',
-            approvedBy: profile.displayName,
+            approvedBy: actorName,
           },
           'AI Approved'
         );
@@ -305,8 +304,8 @@ export const AssistantPage: React.FC = () => {
         );
         if (!targetInv) throw new Error('Matching invoice was not found.');
         await updateInvoice(
-          firebaseUser.uid,
-          profile.displayName,
+          actorId,
+          actorName,
           targetInv.id,
           {
             status: 'Inquiry Open',
@@ -459,7 +458,7 @@ export const AssistantPage: React.FC = () => {
                     )}
                     {msg.actionStatus === 'declined' && (
                       <p className="text-[11px] text-slate-500 font-medium flex items-center gap-1">
-                        <XCircle className="w-3.5 h-3.5" /> Declined — no database changes were made.
+                        <XCircle className="w-3.5 h-3.5" /> Declined — no record changes were made.
                       </p>
                     )}
                   </div>
@@ -547,12 +546,12 @@ export const AssistantPage: React.FC = () => {
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-2.5 text-xs text-slate-600">
           <h3 className="text-sm font-semibold text-slate-900">Safety & Approval Controls</h3>
           <p className="leading-relaxed">
-            Every request passes only a compact authorized snapshot—never raw database credentials.
+            Every request passes only a compact operational snapshot from your local workspace.
           </p>
           <p className="leading-relaxed">
-            Write proposals remain paused until an authorized staff member clicks{' '}
+            Write proposals remain paused until staff clicks{' '}
             <strong className="text-slate-800">Approve &amp; Execute</strong>. Approved actions are
-            written permanently to the Activity Log.
+            written to the Activity Log.
           </p>
         </div>
       </div>

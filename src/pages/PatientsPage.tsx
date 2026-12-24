@@ -54,11 +54,13 @@ export const PatientsPage: React.FC = () => {
     medicalReports,
     prescriptions,
     loadingData,
-    firebaseUser,
     profile,
     refreshData,
     pushToast,
   } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
@@ -199,14 +201,14 @@ export const PatientsPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile || !validate()) return;
+    if (!validate()) return;
     setSubmitting(true);
     try {
       if (editing) {
-        await updatePatient(firebaseUser.uid, profile.displayName, editing.id, form);
+        await updatePatient(actorId, actorName, editing.id, form);
         pushToast(`Updated ${form.fullName}`);
       } else {
-        await createPatient(firebaseUser.uid, profile.displayName, form);
+        await createPatient(actorId, actorName, form);
         pushToast(`Registered ${form.fullName}`);
       }
       setFormOpen(false);
@@ -220,22 +222,22 @@ export const PatientsPage: React.FC = () => {
 
   const handleSaveHistory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile || !viewing) return;
+    if (!viewing) return;
     setSubmitting(true);
     try {
       if (editingHistory) {
-        await updateMedicalHistory(firebaseUser.uid, profile.displayName, editingHistory.id, {
+        await updateMedicalHistory(actorId, actorName, editingHistory.id, {
           ...historyForm,
-          recordedBy: profile.displayName,
+          recordedBy: actorName,
         });
         pushToast(`Updated medical history for ${viewing.fullName}`);
       } else {
-        await createMedicalHistory(firebaseUser.uid, profile.displayName, {
+        await createMedicalHistory(actorId, actorName, {
           historyId: `HIS-${Math.floor(100 + Math.random() * 899)}`,
           patientDocId: viewing.id,
           patientName: viewing.fullName,
           ...historyForm,
-          recordedBy: profile.displayName,
+          recordedBy: actorName,
         });
         pushToast(`Recorded medical history for ${viewing.fullName}`);
       }
@@ -250,14 +252,14 @@ export const PatientsPage: React.FC = () => {
 
   const handleSaveQuickRx = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile || !viewing) return;
+    if (!viewing) return;
     if (!rxForm.medicationName.trim() || !rxForm.dosage.trim() || !rxForm.frequency.trim()) {
       pushToast('Please fill medication, dosage, and frequency.', 'error');
       return;
     }
     setSubmitting(true);
     try {
-      await createPrescription(firebaseUser.uid, profile.displayName, {
+      await createPrescription(actorId, actorName, {
         prescriptionId: `RX-${Math.floor(100 + Math.random() * 899)}`,
         patientDocId: viewing.id,
         patientName: viewing.fullName,
@@ -281,9 +283,9 @@ export const PatientsPage: React.FC = () => {
   };
 
   const handleDelete = async () => {
-    if (!firebaseUser || !profile || !deleting) return;
+    if (!deleting) return;
     try {
-      await deletePatient(firebaseUser.uid, profile.displayName, deleting.id, deleting.fullName);
+      await deletePatient(actorId, actorName, deleting.id, deleting.fullName);
       pushToast(`Removed ${deleting.fullName}`, 'info');
       setDeleting(null);
       await refreshData();

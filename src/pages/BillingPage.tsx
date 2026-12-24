@@ -12,7 +12,10 @@ import { createInvoice, updateInvoice } from '../services/dataService';
 import { InvoiceRecord, InvoiceStatus, formatCurrency, offsetDateISO } from '../types/models';
 
 export const BillingPage: React.FC = () => {
-  const { invoices, patients, firebaseUser, profile, refreshData, pushToast } = useApp();
+  const { invoices, patients, profile, refreshData, pushToast } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [filter, setFilter] = useState<'All' | InvoiceStatus>('All');
   const [createOpen, setCreateOpen] = useState(false);
@@ -44,10 +47,9 @@ export const BillingPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile) return;
     setSaving(true);
     try {
-      await createInvoice(firebaseUser.uid, profile.displayName, {
+      await createInvoice(actorId, actorName, {
         invoiceId: `INV-${Math.floor(610 + Math.random() * 389)}`,
         ...form,
       });
@@ -62,9 +64,8 @@ export const BillingPage: React.FC = () => {
   };
 
   const markPaid = async (inv: InvoiceRecord) => {
-    if (!firebaseUser || !profile) return;
     try {
-      await updateInvoice(firebaseUser.uid, profile.displayName, inv.id, {
+      await updateInvoice(actorId, actorName, inv.id, {
         paidAmount: inv.amount,
         balanceDue: 0,
         status: 'Paid',
@@ -78,9 +79,9 @@ export const BillingPage: React.FC = () => {
 
   const saveInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile || !inquiryTarget) return;
+    if (!inquiryTarget) return;
     try {
-      await updateInvoice(firebaseUser.uid, profile.displayName, inquiryTarget.id, {
+      await updateInvoice(actorId, actorName, inquiryTarget.id, {
         status: 'Inquiry Open',
         inquiryNotes,
       });
@@ -158,7 +159,7 @@ export const BillingPage: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between text-xs">
           <span className="font-semibold text-slate-900">Administrative Billing Records</span>
-          <span className="text-[11px] text-slate-500">Demo ledger — no live payment processing</span>
+          <span className="text-[11px] text-slate-500">Local ledger — no live payment processing</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">

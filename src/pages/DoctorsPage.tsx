@@ -36,7 +36,9 @@ const emptyDoctor = {
 };
 
 export const DoctorsPage: React.FC = () => {
-  const { doctors, appointments, firebaseUser, profile, refreshData, pushToast } = useApp();
+  const { doctors, appointments, profile, refreshData, pushToast } = useApp();
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [search, setSearch] = useState('');
   const [specFilter, setSpecFilter] = useState('All');
@@ -112,14 +114,14 @@ export const DoctorsPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile || !validate()) return;
+    if (!validate()) return;
     setSaving(true);
     try {
       if (editing) {
-        await updateDoctor(firebaseUser.uid, profile.displayName, editing.id, form);
+        await updateDoctor(actorId, actorName, editing.id, form);
         pushToast(`Updated ${form.fullName}`);
       } else {
-        await createDoctor(firebaseUser.uid, profile.displayName, form);
+        await createDoctor(actorId, actorName, form);
         pushToast(`Added ${form.fullName}`);
       }
       setFormOpen(false);
@@ -132,9 +134,9 @@ export const DoctorsPage: React.FC = () => {
   };
 
   const handleDelete = async () => {
-    if (!firebaseUser || !profile || !deleting) return;
+    if (!deleting) return;
     try {
-      await deleteDoctor(firebaseUser.uid, profile.displayName, deleting.id, deleting.fullName);
+      await deleteDoctor(actorId, actorName, deleting.id, deleting.fullName);
       pushToast(`Removed ${deleting.fullName}`, 'info');
       setDeleting(null);
       await refreshData();

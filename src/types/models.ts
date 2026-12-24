@@ -1,4 +1,8 @@
-import { Timestamp } from 'firebase/firestore';
+export interface LocalTimestamp {
+  toMillis: () => number;
+}
+
+type Timestamp = LocalTimestamp;
 
 export type UserRole = 'admin' | 'staff' | 'viewer' | 'patient';
 export type PortalType = 'admin' | 'patient';
@@ -22,7 +26,7 @@ export type MedicalReportType =
 export type MedicalReportStatus = 'Finalized' | 'Pending Review' | 'Archived';
 export type PrescriptionStatus = 'Active' | 'Completed' | 'Discontinued';
 
-// Validation constants mirrored verbatim from firebase-blueprint.json
+// Validation constants for workspace records
 export const FIELD_LIMITS = {
   NAME_MIN: 2,
   NAME_MAX: 120,

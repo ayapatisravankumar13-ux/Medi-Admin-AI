@@ -5,14 +5,11 @@ import {
   CalendarPlus,
   CalendarDays,
   User,
-  LogOut,
   Clock,
   CheckCircle2,
   XCircle,
   ArrowLeft,
-  Mail,
 } from 'lucide-react';
-import { sendEmailVerification } from 'firebase/auth';
 import { useApp } from '../context/AppContext';
 import {
   AvatarWithFallback,
@@ -54,9 +51,7 @@ type PatientTab = 'book' | 'appointments' | 'profile';
 
 export const PatientPortalPage: React.FC = () => {
   const {
-    firebaseUser,
     profile,
-    isPatient,
     publicDoctors,
     bookedSlots,
     patientAppointments,
@@ -64,11 +59,15 @@ export const PatientPortalPage: React.FC = () => {
     refreshData,
     refreshPatientData,
     setActivePortal,
-    logout,
     pushToast,
     toasts,
     dismissToast,
   } = useApp();
+
+  const patientId = profile?.uid || 'LOCAL_ADMIN';
+  const patientDisplayName = (
+    patientSelfProfile?.fullName || profile?.displayName || 'Olivia Bennett'
+  ).trim();
 
   const navigate = useNavigate();
   const [tab, setTab] = useState<PatientTab>('book');
@@ -94,20 +93,6 @@ export const PatientPortalPage: React.FC = () => {
     policyNumber: patientSelfProfile?.policyNumber || '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
-  const [sendingVerify, setSendingVerify] = useState(false);
-
-  const handleResendVerification = async () => {
-    if (!firebaseUser) return;
-    setSendingVerify(true);
-    try {
-      await sendEmailVerification(firebaseUser);
-      pushToast('Verification email sent. Please check your inbox.');
-    } catch {
-      pushToast('Unable to send verification email right now. Please try again later.', 'error');
-    } finally {
-      setSendingVerify(false);
-    }
-  };
 
   useEffect(() => {
     setProfForm({
@@ -150,7 +135,7 @@ export const PatientPortalPage: React.FC = () => {
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !activeDoctor || !selectedDate || !selectedTime) {
+    if (!activeDoctor || !selectedDate || !selectedTime) {
       pushToast('Please choose a doctor, date, and open time slot.', 'error');
       return;
     }
@@ -160,12 +145,9 @@ export const PatientPortalPage: React.FC = () => {
     }
     setBooking(true);
     try {
-      const rawName = (
-        patientSelfProfile?.fullName || profile?.displayName || firebaseUser.displayName || 'Patient'
-      ).trim();
-      const displayName = rawName.length >= 2 ? rawName : 'Patient';
+      const displayName = patientDisplayName.length >= 2 ? patientDisplayName : 'Olivia Bennett';
       await bookPatientAppointment(
-        firebaseUser.uid,
+        patientId,
         displayName,
         activeDoctor,
         selectedDate,
@@ -185,11 +167,11 @@ export const PatientPortalPage: React.FC = () => {
   };
 
   const handleCancelAppointment = async () => {
-    if (!firebaseUser || !cancelTarget) return;
+    if (!cancelTarget) return;
     try {
       await cancelPatientAppointment(
-        firebaseUser.uid,
-        patientSelfProfile?.fullName || profile?.displayName || 'Patient',
+        patientId,
+        patientDisplayName,
         cancelTarget
       );
       setCancelTarget(null);
@@ -202,7 +184,6 @@ export const PatientPortalPage: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser) return;
     if (!profForm.phone || profForm.phone.trim().length < 7) {
       pushToast('Please enter a valid phone number.', 'error');
       return;
@@ -213,7 +194,7 @@ export const PatientPortalPage: React.FC = () => {
     }
     setSavingProfile(true);
     try {
-      await savePatientSelfProfile(firebaseUser.uid, profForm);
+      await savePatientSelfProfile(patientId, profForm);
       await refreshPatientData();
       pushToast('Patient profile saved');
     } catch {
@@ -265,27 +246,17 @@ export const PatientPortalPage: React.FC = () => {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
-          {profile && !isPatient && (
-            <button
-              type="button"
-              onClick={() => {
-                setActivePortal('admin');
-                refreshData();
-                navigate('/');
-              }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0B1F3A] bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Admin Console
-            </button>
-          )}
           <button
             type="button"
-            onClick={logout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap"
+            onClick={() => {
+              setActivePortal('admin');
+              refreshData();
+              navigate('/');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0B1F3A] bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign out</span>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Admin Console
           </button>
         </div>
       </header>
@@ -325,26 +296,7 @@ export const PatientPortalPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Non-blocking email verification reminder for email/password sign-ups */}
-        {firebaseUser && !firebaseUser.emailVerified && (
-          <div className="bg-white border border-sky-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-700">
-            <div className="flex items-center gap-2.5">
-              <Mail className="w-4 h-4 text-[#0284C7] shrink-0" />
-              <span>
-                Please verify your email address (<strong>{firebaseUser.email}</strong>) when you
-                have a moment. You can still book appointments right away.
-              </span>
-            </div>
-            <button
-              type="button"
-              disabled={sendingVerify}
-              onClick={handleResendVerification}
-              className="px-3 py-1.5 text-xs font-medium text-[#0284C7] bg-sky-50 hover:bg-sky-100 rounded-lg whitespace-nowrap w-fit disabled:opacity-60"
-            >
-              {sendingVerify ? 'Sending...' : 'Resend Verification'}
-            </button>
-          </div>
-        )}
+
 
         {/* BOOK APPOINTMENT TAB */}
         {tab === 'book' && (
@@ -560,7 +512,7 @@ export const PatientPortalPage: React.FC = () => {
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Patient Contact &amp; Insurance Info</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Stored privately and accessible only to you and authorized hospital administrators.
+                Saved in your local browser workspace.
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

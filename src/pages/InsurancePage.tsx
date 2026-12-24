@@ -12,7 +12,10 @@ import { createInsuranceRecord, updateInsuranceRecord } from '../services/dataSe
 import { InsuranceVerificationStatus, offsetDateISO } from '../types/models';
 
 export const InsurancePage: React.FC = () => {
-  const { insuranceRecords, patients, firebaseUser, profile, refreshData, pushToast } = useApp();
+  const { insuranceRecords, patients, profile, refreshData, pushToast } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [filter, setFilter] = useState<'All' | 'Expiring Soon' | InsuranceVerificationStatus>('All');
   const [open, setOpen] = useState(false);
@@ -45,10 +48,9 @@ export const InsurancePage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile) return;
     setSaving(true);
     try {
-      await createInsuranceRecord(firebaseUser.uid, profile.displayName, {
+      await createInsuranceRecord(actorId, actorName, {
         recordId: `INS-${Math.floor(510 + Math.random() * 489)}`,
         ...form,
       });
@@ -63,9 +65,8 @@ export const InsurancePage: React.FC = () => {
   };
 
   const handleVerify = async (docId: string, status: InsuranceVerificationStatus) => {
-    if (!firebaseUser || !profile) return;
     try {
-      await updateInsuranceRecord(firebaseUser.uid, profile.displayName, docId, {
+      await updateInsuranceRecord(actorId, actorName, docId, {
         verificationStatus: status,
       });
       pushToast(`Policy status updated to ${status}`);

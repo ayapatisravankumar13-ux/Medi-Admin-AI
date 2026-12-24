@@ -53,11 +53,13 @@ export const MedicalReportsPage: React.FC = () => {
     medicalReports,
     prescriptions,
     loadingData,
-    firebaseUser,
     profile,
     refreshData,
     pushToast,
   } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [activeTab, setActiveTab] = useState<'reports' | 'prescriptions'>('reports');
   const [search, setSearch] = useState('');
@@ -201,7 +203,6 @@ export const MedicalReportsPage: React.FC = () => {
 
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile) return;
     const next: Record<string, string> = {};
     if (!PATTERNS.CODE_ID.test(reportForm.reportId.trim().toUpperCase()) || reportForm.reportId.trim().length < 3) {
       next.reportId = 'Use uppercase letters, digits, or hyphens (min 3 chars).';
@@ -218,7 +219,7 @@ export const MedicalReportsPage: React.FC = () => {
     try {
       const matchedPatient = patients.find((p) => p.fullName === reportForm.patientName.trim());
       if (editingReport) {
-        await updateMedicalReport(firebaseUser.uid, profile.displayName, editingReport.id, {
+        await updateMedicalReport(actorId, actorName, editingReport.id, {
           doctorName: reportForm.doctorName,
           reportType: reportForm.reportType,
           title: reportForm.title,
@@ -229,7 +230,7 @@ export const MedicalReportsPage: React.FC = () => {
         });
         pushToast(`Updated ${reportForm.title}`);
       } else {
-        await createMedicalReport(firebaseUser.uid, profile.displayName, {
+        await createMedicalReport(actorId, actorName, {
           reportId: reportForm.reportId,
           patientDocId: matchedPatient?.id,
           patientName: reportForm.patientName,
@@ -254,7 +255,6 @@ export const MedicalReportsPage: React.FC = () => {
 
   const handleRxSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile) return;
     const next: Record<string, string> = {};
     if (!PATTERNS.CODE_ID.test(rxForm.prescriptionId.trim().toUpperCase()) || rxForm.prescriptionId.trim().length < 3) {
       next.prescriptionId = 'Use uppercase letters, digits, or hyphens (min 3 chars).';
@@ -272,7 +272,7 @@ export const MedicalReportsPage: React.FC = () => {
     try {
       const matchedPatient = patients.find((p) => p.fullName === rxForm.patientName.trim());
       if (editingRx) {
-        await updatePrescription(firebaseUser.uid, profile.displayName, editingRx.id, {
+        await updatePrescription(actorId, actorName, editingRx.id, {
           doctorName: rxForm.doctorName,
           medicationName: rxForm.medicationName,
           dosage: rxForm.dosage,
@@ -284,7 +284,7 @@ export const MedicalReportsPage: React.FC = () => {
         });
         pushToast(`Updated prescription ${rxForm.medicationName}`);
       } else {
-        await createPrescription(firebaseUser.uid, profile.displayName, {
+        await createPrescription(actorId, actorName, {
           prescriptionId: rxForm.prescriptionId,
           patientDocId: matchedPatient?.id,
           patientName: rxForm.patientName,
@@ -309,9 +309,8 @@ export const MedicalReportsPage: React.FC = () => {
   };
 
   const finalizeReport = async (r: MedicalReportRecord) => {
-    if (!firebaseUser || !profile) return;
     try {
-      await updateMedicalReport(firebaseUser.uid, profile.displayName, r.id, { status: 'Finalized' });
+      await updateMedicalReport(actorId, actorName, r.id, { status: 'Finalized' });
       pushToast(`Marked ${r.reportId} as Finalized`);
       await refreshData();
     } catch {
@@ -472,7 +471,7 @@ export const MedicalReportsPage: React.FC = () => {
                     <td colSpan={8}>
                       <EmptyState
                         title="No medical reports found"
-                        description="Add a diagnostic lab panel, imaging study, or discharge summary for an authenticated patient."
+                        description="Add a diagnostic lab panel, imaging study, or discharge summary for a patient."
                         actionLabel="Add Medical Report"
                         onAction={openCreateReport}
                       />
@@ -997,8 +996,8 @@ export const MedicalReportsPage: React.FC = () => {
         confirmLabel="Delete Report"
         danger
         onConfirm={async () => {
-          if (!firebaseUser || !profile || !deletingReport) return;
-          await deleteMedicalReport(firebaseUser.uid, profile.displayName, deletingReport.id, deletingReport.title);
+          if (!deletingReport) return;
+          await deleteMedicalReport(actorId, actorName, deletingReport.id, deletingReport.title);
           pushToast(`Deleted ${deletingReport.reportId}`, 'info');
           setDeletingReport(null);
           await refreshData();
@@ -1013,8 +1012,8 @@ export const MedicalReportsPage: React.FC = () => {
         confirmLabel="Delete Prescription"
         danger
         onConfirm={async () => {
-          if (!firebaseUser || !profile || !deletingRx) return;
-          await deletePrescription(firebaseUser.uid, profile.displayName, deletingRx.id, deletingRx.medicationName);
+          if (!deletingRx) return;
+          await deletePrescription(actorId, actorName, deletingRx.id, deletingRx.medicationName);
           pushToast(`Deleted ${deletingRx.prescriptionId}`, 'info');
           setDeletingRx(null);
           await refreshData();

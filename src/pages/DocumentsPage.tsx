@@ -25,7 +25,10 @@ const CATEGORIES: ('All' | DocumentCategory)[] = [
 ];
 
 export const DocumentsPage: React.FC = () => {
-  const { documents, firebaseUser, profile, refreshData, pushToast } = useApp();
+  const { documents, profile, refreshData, pushToast } = useApp();
+
+  const actorId = profile?.uid || 'LOCAL_ADMIN';
+  const actorName = profile?.displayName || 'Dr. Alex Morgan';
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'All' | DocumentCategory>('All');
@@ -60,10 +63,9 @@ export const DocumentsPage: React.FC = () => {
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!firebaseUser || !profile) return;
     setSaving(true);
     try {
-      await createDocumentRecord(firebaseUser.uid, profile.displayName, {
+      await createDocumentRecord(actorId, actorName, {
         documentId: `DOC-${Math.floor(710 + Math.random() * 289)}`,
         title: form.title.trim(),
         category: form.category,
@@ -72,7 +74,7 @@ export const DocumentsPage: React.FC = () => {
         mimeType: form.mimeType,
         sizeLabel: form.sizeLabel,
         status: form.status,
-        uploadedBy: profile.displayName,
+        uploadedBy: actorName,
         notes: form.notes.trim(),
       });
       setUploadOpen(false);
@@ -108,9 +110,8 @@ export const DocumentsPage: React.FC = () => {
   };
 
   const handleVerify = async (docRec: DocumentRecord) => {
-    if (!firebaseUser || !profile) return;
     try {
-      await updateDocumentRecord(firebaseUser.uid, profile.displayName, docRec.id, {
+      await updateDocumentRecord(actorId, actorName, docRec.id, {
         status: 'Verified',
       });
       pushToast(`Marked ${docRec.documentId} Verified`);
@@ -121,9 +122,9 @@ export const DocumentsPage: React.FC = () => {
   };
 
   const handleDelete = async () => {
-    if (!firebaseUser || !profile || !deleting) return;
+    if (!deleting) return;
     try {
-      await deleteDocumentRecord(firebaseUser.uid, profile.displayName, deleting.id, deleting.title);
+      await deleteDocumentRecord(actorId, actorName, deleting.id, deleting.title);
       pushToast('Document removed', 'info');
       setDeleting(null);
       await refreshData();

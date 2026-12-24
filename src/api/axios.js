@@ -1,11 +1,9 @@
 import axios from 'axios';
-import { auth } from '../firebase/config';
 
 /**
- * External Python FastAPI Backend Integration Client
- * -------------------------------------------------
- * Ready to connect directly to your existing FastAPI + PostgreSQL + SQLAlchemy backend
- * without replacing your database.
+ * External Python FastAPI Backend Integration Client (Optional)
+ * --------------------------------------------------------------
+ * Ready to connect directly to a FastAPI backend if enabled in Settings.
  *
  * Base URL defaults to http://127.0.0.1:8000 (can be overridden via VITE_FASTAPI_BASE_URL).
  */
@@ -21,31 +19,6 @@ const api = axios.create({
     Accept: 'application/json',
   },
 });
-
-// Attach verified Firebase ID token as Bearer header and block unauthenticated private API calls
-api.interceptors.request.use(
-  async (config) => {
-    const urlPath = config.url || '';
-    const isPublicEndpoint = urlPath === '/health' || urlPath === '/api/health';
-    const currentUser = auth?.currentUser;
-    if (!isPublicEndpoint && !currentUser) {
-      return Promise.reject({
-        status: 401,
-        message: 'Authentication required to access private patient APIs.',
-        isNetworkError: false,
-      });
-    }
-    if (currentUser) {
-      const token = await currentUser.getIdToken();
-      if (token) {
-        config.headers = config.headers || {};
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
 
 // Normalize API errors into consistent user-facing messages
 api.interceptors.response.use(
